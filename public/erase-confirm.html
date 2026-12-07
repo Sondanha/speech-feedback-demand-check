@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>삭제 확인 · Deletion</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app">
+  <h1>삭제 처리<span class="en">Deletion</span></h1>
+  <p id="msg">처리 중…<span class="en">Processing…</span></p>
+  <p class="erase-link"><a href="/">처음으로 · Home</a></p>
+</main>
+<script type="module">
+const msg = document.querySelector('#msg');
+const hash = new URLSearchParams(location.hash.slice(1));
+const t = new URLSearchParams(location.search).get('t');
+const access_token = hash.get('access_token');
+history.replaceState(null, '', location.pathname); // 주소창에서 토큰 제거
+if (!access_token || !t) {
+  msg.innerHTML = '링크가 유효하지 않거나 만료되었습니다. 삭제를 다시 요청해 주세요.<span class="en">This link is invalid or has expired. Please request deletion again.</span>';
+} else {
+  try {
+    const r = await fetch('/api/erase-confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access_token, t }) });
+    msg.innerHTML = r.ok
+      ? '처리되었습니다. 등록자 명단에서 삭제되었습니다.<span class="en">Done. Your email has been removed from the sign-up list.</span>'
+      : '링크가 유효하지 않거나 만료되었습니다. 삭제를 다시 요청해 주세요.<span class="en">This link is invalid or has expired. Please request deletion again.</span>';
+  } catch {
+    msg.innerHTML = '처리하지 못했습니다. 잠시 후 링크를 다시 눌러 주세요.<span class="en">Could not complete. Please open the link again shortly.</span>';
+  }
+}
+</script>
+</body>
+</html>

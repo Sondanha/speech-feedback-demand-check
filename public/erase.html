@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>등록 정보 삭제 요청 · Request deletion</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app">
+  <h1>등록 정보 삭제 요청<span class="en">Request deletion</span></h1>
+  <p>등록한 이메일을 입력하면 그 주소로 확인 링크를 보냅니다. 링크를 누르면 등록자 명단에서 삭제됩니다.<span class="en">Enter the email you signed up with. We'll send a confirmation link to it; clicking the link removes it from the sign-up list.</span></p>
+  <p class="hint">익명 집계의 등록 여부는 식별이 불가능해 되돌아가지 않습니다.<span class="en">The anonymous "registered" flag cannot be traced to you and is not reversed.</span></p>
+  <form id="form-erase" class="register" novalidate>
+    <label for="email">이메일<span class="en">Email</span></label>
+    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+    <p class="error hidden" id="erase-error"></p>
+    <button class="primary" type="submit">확인 링크 받기<span class="en">Send confirmation link</span></button>
+  </form>
+  <p class="hidden" id="erase-done">요청을 받았습니다. 등록된 주소라면 확인 링크가 발송됩니다. 메일함을 확인해 주세요.<span class="en">Request received. If this address is registered, a confirmation link has been sent. Please check your inbox.</span></p>
+  <p class="erase-link"><a href="/">처음으로 · Home</a></p>
+</main>
+<script type="module">
+const f = document.querySelector('#form-erase'), err = document.querySelector('#erase-error');
+f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const email = document.querySelector('#email').value.trim();
+  err.classList.add('hidden');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    err.innerHTML = '이메일 형식을 확인해 주세요.<span class="en">Please check the email format.</span>';
+    return err.classList.remove('hidden');
+  }
+  try {
+    const r = await fetch('/api/erase', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) });
+    if (!r.ok) throw 0;
+    f.classList.add('hidden');
+    document.querySelector('#erase-done').classList.remove('hidden');
+  } catch {
+    err.innerHTML = '요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.<span class="en">Could not send the request. Please try again shortly.</span>';
+    err.classList.remove('hidden');
+  }
+});
+</script>
+</body>
+</html>

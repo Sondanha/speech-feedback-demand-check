@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>따라 말하기 체험 · Speak-along trial</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="app">
+
+<!-- 1. 고지·동의·연령 -->
+<section id="scr-notice" class="screen">
+  <h1>따라 말하기 체험<span class="en">Speak-along trial</span></h1>
+  <p class="lead">한국어 문장을 듣고 따라 말하면, 기준 발화와 비교한 결과를 보여 드립니다.<span class="en">Listen to a Korean sentence, say it back, and see how it compares with a reference recording.</span></p>
+
+  <h2>시작 전 안내<span class="en">Before you start</span></h2>
+  <ol class="notice">
+    <li><b>① 녹음한 음성은 판정에만 사용하며 저장하지 않습니다.</b> 응답 직후 폐기하고 파일이나 기록으로 남기지 않으며 학습이나 다른 목적으로 재사용하지 않습니다.<span class="en">Your voice is used only to produce the result and is not stored. It is discarded right after the response, never saved as a file or log, and never reused for training or any other purpose.</span></li>
+    <li><b>③ 동의한 뒤에 유입 경로를 포함한 익명 항목 16가지가 전송됩니다.</b> 전송 본문에 식별 정보를 포함하지 않습니다. 다만 배포와 저장을 맡은 외부 서비스가 접속 기록(접속 주소·단말 정보)을 자체 보관할 수 있으며 그 범위는 본 시스템이 정하지 않습니다.<span class="en">After you agree, 16 anonymous items, including how you arrived here, are sent. They contain no identifying information. The external hosting and storage services may keep their own access logs (IP address, device information); their scope is not set by this system.</span></li>
+    <li><b>④ 수집 목적은 기능 개선과 수업 과제의 측정입니다.</b> 이메일은 수집 개시일로부터 90일 또는 출시 안내 발송 후 30일 중 먼저 오는 날까지 보관하고 그날 명단 전체를 삭제하며, 측정이 끝나면 발송 여부와 관계없이 삭제합니다.<span class="en">Data is collected to improve the feature and for a university course project. Emails are kept until 90 days after collection began or 30 days after the launch notice, whichever comes first, and the whole list is then deleted. It is deleted when measurement ends even if no notice is sent.</span></li>
+    <li><b>⑦ 본 단계는 시험 단계이며 산출 결과를 교정의 근거로 삼지 마십시오.</b><span class="en">This is a trial. Do not use the results as a basis for correcting your pronunciation.</span></li>
+  </ol>
+  <details class="more">
+    <summary>나머지 안내 펼치기 · Show the rest</summary>
+    <ol class="notice">
+      <li><b>② 만 14세 이상만 이용할 수 있습니다.</b><span class="en">Only people aged 14 or older may use this.</span></li>
+      <li><b>⑤ 삭제 요청은 언제든 가능하며 확인 링크 클릭으로 처리됩니다.</b> 다만 익명 집계의 등록 여부는 식별이 불가능해 되돌아가지 않습니다.<span class="en">You can request deletion at any time; it is completed when you click the confirmation link. The anonymous "registered" flag cannot be traced back to you and is therefore not reversed.</span></li>
+      <li><b>⑥ 결과의 형태가 무작위로 배정되어 사람마다 다를 수 있습니다.</b><span class="en">The form of the result is assigned at random and may differ between people.</span></li>
+      <li><b>⑧ 저장·배포·메일 발송에 외부 서비스를 씁니다.</b> Vercel(배포·음성 판정 처리), Supabase(익명 집계와 등록자 명단 저장, 삭제 확인 메일 발송).<span class="en">External services are used for storage, hosting and email: Vercel (hosting and processing for the result) and Supabase (anonymous records, the sign-up list, and deletion-confirmation emails).</span></li>
+      <li><b>⑨ 다시 온 사실을 표시하기 위해 이 브라우저에 표시 하나를 남깁니다.</b> 브라우저 기록을 지우면 사라집니다.<span class="en">One marker is kept in this browser to note a return visit. It disappears when you clear your browser data.</span></li>
+      <li><b>⑩ 수집 주체와 연락처</b> <span data-contact></span></li>
+    </ol>
+  </details>
+
+  <div class="consent-step" id="consent-step">
+    <button class="primary" id="btn-consent">위 내용에 동의합니다<span class="en">I agree</span></button>
+  </div>
+  <div class="age-step hidden" id="age-step">
+    <h2>나이 확인<span class="en">Age check</span></h2>
+    <div class="choices">
+      <button data-age="ok">만 14세 이상입니다<span class="en">I am 14 or older</span></button>
+      <button data-age="under">만 14세 미만입니다<span class="en">I am under 14</span></button>
+    </div>
+  </div>
+  <p class="erase-link"><a href="/erase.html">등록 정보 삭제 요청 · Request deletion</a></p>
+</section>
+
+<!-- 1-b. 연령 미충족 -->
+<section id="scr-age-stop" class="screen hidden">
+  <h1>이용할 수 없습니다<span class="en">Not available</span></h1>
+  <p>이 체험은 만 14세 이상만 이용할 수 있습니다.<span class="en">This trial is only available to people aged 14 or older.</span></p>
+</section>
+
+<!-- 2. 선별 문항 -->
+<section id="scr-screen" class="screen hidden">
+  <h1>두 가지만 여쭐게요<span class="en">Two quick questions</span></h1>
+  <p class="hint">답하지 않고 넘어가도 체험할 수 있습니다.<span class="en">You can skip these and still try it.</span></p>
+  <h2>한국어를 배우기 시작한 계기는 무엇인가요?<span class="en">What made you start learning Korean?</span></h2>
+  <div class="choices" data-q="screen_1">
+    <button data-v="kcontent">한국 드라마·음악·웹툰 등 콘텐츠<span class="en">Korean dramas, music, webtoons, etc.</span></button>
+    <button data-v="travel">여행<span class="en">Travel</span></button>
+    <button data-v="work_study">일 또는 학업<span class="en">Work or study</span></button>
+    <button data-v="people">가족·친구·연인<span class="en">Family, friends or a partner</span></button>
+    <button data-v="other">기타<span class="en">Other</span></button>
+  </div>
+  <h2>최근 8주 안에 한국어 정규 과정이나 개인 교습을 들었나요?<span class="en">In the last 8 weeks, have you taken a formal Korean course or private lessons?</span></h2>
+  <div class="choices" data-q="screen_2">
+    <button data-v="yes">네<span class="en">Yes</span></button>
+    <button data-v="no">아니요<span class="en">No</span></button>
+  </div>
+  <div class="row">
+    <button class="ghost" id="btn-screen-skip">건너뛰기<span class="en">Skip</span></button>
+    <button class="primary" id="btn-screen-next">다음<span class="en">Next</span></button>
+  </div>
+</section>
+
+<!-- 3. 문장 선택 -->
+<section id="scr-pick" class="screen hidden">
+  <h1>따라 말할 문장을 고르세요<span class="en">Choose a sentence</span></h1>
+  <div id="sentence-list" class="cards"></div>
+</section>
+
+<!-- 4. 체험 -->
+<section id="scr-try" class="screen hidden">
+  <button class="back" id="btn-back-pick">← 문장 목록 · Sentences</button>
+  <div class="sentence">
+    <p class="ko" id="try-text"></p>
+    <p class="rom" id="try-rom"></p>
+    <p class="en" id="try-meaning"></p>
+  </div>
+  <div class="row">
+    <button id="btn-listen">▶ 기준 발화 듣기<span class="en">Listen</span></button>
+    <button class="primary" id="btn-record">● 녹음<span class="en">Record</span></button>
+  </div>
+  <p class="status" id="try-status" aria-live="polite"></p>
+  <div id="result" class="result hidden" aria-live="polite"></div>
+  <p class="trial-note hidden" id="trial-note">시험 단계의 산출이며 교정의 근거로 삼지 마십시오.<span class="en">This is a trial output. Do not use it as a basis for correction.</span></p>
+  <div class="row hidden" id="after-result">
+    <button id="btn-again">다시 말하기<span class="en">Say it again</span></button>
+    <button class="primary" id="btn-summary">결과 보기<span class="en">See results</span></button>
+  </div>
+  <button class="link" id="btn-skip-record">녹음하지 않고 넘어가기 · Continue without recording</button>
+</section>
+
+<!-- 4-b. 미착수 이유 -->
+<dialog id="dlg-skip">
+  <h2>녹음하지 않은 이유를 알려 주세요<span class="en">Why didn't you record?</span></h2>
+  <div class="choices">
+    <button data-skip="cannot_speak_now">지금은 소리를 낼 수 없다<span class="en">I can't speak out loud right now</span></button>
+    <button data-skip="later">나중에 하겠다<span class="en">I'll do it later</span></button>
+    <button data-skip="browsing">그냥 둘러보는 중이다<span class="en">Just looking around</span></button>
+    <button data-skip="unsure">잘 모르겠다<span class="en">Not sure</span></button>
+    <button data-skip="no_answer" class="ghost">답하지 않음<span class="en">Prefer not to say</span></button>
+  </div>
+</dialog>
+
+<!-- 5. 결과 요약·출시 안내·사전 등록 -->
+<section id="scr-summary" class="screen hidden">
+  <h1>체험 요약<span class="en">Summary</span></h1>
+  <div id="summary-body" class="summary"></div>
+  <div class="launch">
+    <h2>출시 예정 안내<span class="en">Coming soon</span></h2>
+    <figure class="still">
+      <svg viewBox="0 0 320 150" role="img" aria-label="이야기 장면 예시 · Example story scene">
+        <rect width="320" height="150" rx="10" fill="#e8eef6"/>
+        <circle cx="270" cy="34" r="16" fill="#f6d58a"/>
+        <path d="M0 115 Q80 80 160 110 T320 100 V150 H0Z" fill="#b9cbe0"/>
+        <circle cx="110" cy="78" r="15" fill="#5b6b82"/><rect x="97" y="93" width="26" height="34" rx="9" fill="#5b6b82"/>
+        <circle cx="200" cy="80" r="14" fill="#7d8ca3"/><rect x="188" y="94" width="24" height="32" rx="9" fill="#7d8ca3"/>
+      </svg>
+      <figcaption>“학교에 같이 가요.” <span class="en">“Let's go to school together.”</span></figcaption>
+    </figure>
+    <p>연속되는 이야기를 보고 그 대사를 따라 말하며 어긋난 지점을 한 문장으로 확인하는 학습을 준비하고 있습니다.<span class="en">We are preparing a way to learn by watching a continuing story, saying its lines along with the characters, and seeing in one sentence where your speech differed.</span></p>
+  </div>
+  <form id="form-register" class="register" novalidate>
+    <label for="email">출시 소식을 받을 이메일 (선택)<span class="en">Email for launch news (optional)</span></label>
+    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+    <p class="error hidden" id="register-error"></p>
+    <button class="primary" type="submit">사전 등록<span class="en">Sign up</span></button>
+  </form>
+  <button class="link" id="btn-summary-again">다른 문장 해 보기 · Try another sentence</button>
+</section>
+
+<!-- 6. 등록 완료 -->
+<section id="scr-done" class="screen hidden">
+  <h1>등록되었습니다<span class="en">You're signed up</span></h1>
+  <p>출시 소식을 이 이메일로 알려 드리겠습니다.<span class="en">We'll send launch news to this email.</span></p>
+  <p class="erase-link"><a href="/erase.html">등록 정보 삭제 요청 · Request deletion</a></p>
+  <button id="btn-done-again">다시 말하기<span class="en">Say it again</span></button>
+</section>
+
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
