@@ -2,34 +2,38 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>삭제 확인 · Deletion</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<main id="app">
-  <h1>삭제 처리<span class="en">Deletion</span></h1>
-  <p id="msg">처리 중…<span class="en">Processing…</span></p>
-  <p class="erase-link"><a href="/">처음으로 · Home</a></p>
+<header class="topbar">
+  <a class="brand" href="/" data-keep-lang style="color:inherit;text-decoration:none"><img src="/icon.svg" alt="" width="28" height="28"><span class="brand-name">따라 말하기</span><span class="beta">BETA</span></a>
+  <label class="lang"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18" fill="none" stroke="currentColor" stroke-width="2"/></svg><select id="lang-select" data-i18n-aria="lang.label"></select></label>
+</header>
+<main id="app" class="plain">
+  <h1 data-i18n="erase.h"></h1>
+  <div class="card"><p id="msg" data-i18n="erase.processing"></p></div>
+  <p class="foot-link"><a href="/" data-keep-lang data-i18n="home"></a></p>
 </main>
 <script type="module">
-const msg = document.querySelector('#msg');
+import { mountLangSelect, bi } from '/i18n.js';
 const hash = new URLSearchParams(location.hash.slice(1));
 const t = new URLSearchParams(location.search).get('t');
 const access_token = hash.get('access_token');
-history.replaceState(null, '', location.pathname); // 주소창에서 토큰 제거
-if (!access_token || !t) {
-  msg.innerHTML = '링크가 유효하지 않거나 만료되었습니다. 삭제를 다시 요청해 주세요.<span class="en">This link is invalid or has expired. Please request deletion again.</span>';
-} else {
+const u = new URL(location.href); u.hash = ''; u.searchParams.delete('t');
+history.replaceState(null, '', u); // 주소창에서 토큰 제거
+mountLangSelect(document.querySelector('#lang-select'));
+const msg = document.querySelector('#msg');
+let key = 'erase.invalid';
+if (access_token && t) {
   try {
     const r = await fetch('/api/erase-confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access_token, t }) });
-    msg.innerHTML = r.ok
-      ? '처리되었습니다. 등록자 명단에서 삭제되었습니다.<span class="en">Done. Your email has been removed from the sign-up list.</span>'
-      : '링크가 유효하지 않거나 만료되었습니다. 삭제를 다시 요청해 주세요.<span class="en">This link is invalid or has expired. Please request deletion again.</span>';
-  } catch {
-    msg.innerHTML = '처리하지 못했습니다. 잠시 후 링크를 다시 눌러 주세요.<span class="en">Could not complete. Please open the link again shortly.</span>';
-  }
+    key = r.ok ? 'erase.ok' : 'erase.invalid';
+  } catch { key = 'erase.retry'; }
 }
+msg.dataset.i18n = key; msg.innerHTML = bi(key);
 </script>
 </body>
 </html>

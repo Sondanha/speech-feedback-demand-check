@@ -1,9 +1,9 @@
 // 따라 말하기 체험 화면 흐름 (UC-01 ~ UC-04).
 // 기기 보존: 세션 상태는 sessionStorage, 세션을 넘는 것은 재방문 표시·전송 보류 건·유실 건수 셋(localStorage).
-// 편차 지표와 결과 문구는 기기에만 두고 전송하지 않는다(NFR-01).
+// 편차 지표와 결과 문구는 기기에만 두고 전송하지 않는다(NFR-01). 화면 언어는 주소 변수로만 유지한다.
 import { SENTENCES } from './sentences.js';
+import { bi, lang, mountLangSelect, CONTACT } from './i18n.js';
 
-const CONTACT = '수집 주체: 한국외국어대학교 「비즈니스시스템분석및설계」 수강생(학번 202300487) · 연락처 확정 예정';
 const PROCESS_LIMIT_MS = 10_000;
 const RECORD_LIMIT_MS = 15_000;
 const PENDING_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
@@ -11,6 +11,10 @@ const PENDING_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
+const curLang = () => document.documentElement.dataset.lang || lang;
+
+mountLangSelect($('#lang-select'));
+$('#contact').textContent = `${CONTACT.ko} · ${CONTACT.tr}`;
 
 // ---------- 기기 보존 ----------
 const S = JSON.parse(sessionStorage.getItem('sf_state') || '{}');
@@ -23,10 +27,7 @@ if (params.get('op') === '1') ls.set('sf_operator', true);
 if (params.get('op') === '0') localStorage.removeItem('sf_operator');
 
 // ---------- 집계 전송 (보류·재전송) ----------
-async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return r;
-}
+const post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 let flushing = false;
 async function flush() {
   if (flushing) return;
@@ -57,15 +58,26 @@ window.addEventListener('online', flush);
 setInterval(flush, 15_000);
 flush();
 
-// ---------- 화면 전환 ----------
+// ---------- 화면 전환·진행 단계 ----------
 function show(id) {
   $$('.screen').forEach((el) => el.classList.toggle('hidden', el.id !== id));
+  const step = Number($(`#${id}`).dataset.step);
+  $('#steps').classList.toggle('hidden', !S.token || id === 'scr-age-stop');
+  $$('#steps li').forEach((li) => {
+    const n = Number(li.dataset.step);
+    li.classList.toggle('on', n === step);
+    li.classList.toggle('done', n < step);
+  });
   S.screen = id; save();
   window.scrollTo(0, 0);
 }
+function status(key, warn = false) {
+  const el = $('#try-status');
+  el.innerHTML = key ? bi(key) : '';
+  el.classList.toggle('warn', warn);
+}
 
 // ---------- 1. 고지·동의·연령 ----------
-$$('[data-contact]').forEach((el) => { el.textContent = CONTACT; });
 $('#btn-consent').addEventListener('click', () => {
   const fixed = ['point', 'score'].includes(params.get('c')) ? params.get('c') : null;
   const src = (params.get('src') || 'direct').replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'direct';
@@ -77,8 +89,9 @@ $('#btn-consent').addEventListener('click', () => {
   S.attempt = null; S.listen = null; S.attempts = 0; S.results = []; S.skipAsked = false;
   save();
   track({ op: 'create', token: S.token, source: S.source, condition: S.condition, revisit });
-  $('#consent-step').classList.add('hidden');
+  $('#consent-bar').classList.add('hidden');
   $('#age-step').classList.remove('hidden');
+  $('#age-step').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $$('[data-age]').forEach((b) => b.addEventListener('click', () => {
   if (b.dataset.age === 'ok') { update({ age_ok: true }); show('scr-screen'); }
@@ -103,14 +116,16 @@ $('#btn-screen-next').addEventListener('click', () => finishScreening(false));
 $('#btn-screen-skip').addEventListener('click', () => finishScreening(true));
 
 // ---------- 3. 문장 선택 ----------
+const meaning = (s) => s.meaning[curLang()] ?? s.meaning.en;
 function renderPick() {
-  const list = $('#sentence-list');
-  list.replaceChildren(...Object.entries(SENTENCES).map(([id, s]) => {
+  $('#sentence-list').replaceChildren(...Object.entries(SENTENCES).map(([id, s], i) => {
     const b = document.createElement('button');
-    b.innerHTML = `<span class="ko"></span><span class="rom"></span><span class="en"></span>`;
-    b.querySelector('.ko').textContent = s.text;
-    b.querySelector('.rom').textContent = s.romanization;
-    b.querySelector('.en').textContent = s.meaning;
+    b.className = 's-card';
+    b.innerHTML = `<span class="idx">${i + 1}</span><span><span class="k"></span><span class="r"></span><span class="m"></span></span>
+      <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    b.querySelector('.k').textContent = s.text;
+    b.querySelector('.r').textContent = s.romanization;
+    b.querySelector('.m').textContent = meaning(s);
     b.addEventListener('click', () => enterTry(id));
     return b;
   }));
@@ -133,50 +148,64 @@ function setListen(v) {
 
 function enterTry(id) {
   S.sentence = id; S.triedHere = false; save();
-  const s = SENTENCES[id];
   update({ sentence_id: id });
   if (!S.attempt) setAttempt('not_started');
   if (!S.listen) setListen('not_heard');
-  $('#try-text').textContent = s.text;
-  $('#try-rom').textContent = s.romanization;
-  $('#try-meaning').textContent = s.meaning;
+  renderSentence();
   resetTryView();
   show('scr-try');
+}
+function renderSentence(markIdx = null) {
+  const s = SENTENCES[S.sentence];
+  const el = $('#try-text');
+  if (markIdx == null) el.textContent = s.text;
+  else {
+    let n = -1;
+    el.replaceChildren(...[...s.text].map((ch) => {
+      if (/[가-힣]/.test(ch)) n++;
+      if (n === markIdx && /[가-힣]/.test(ch)) { const m = document.createElement('mark'); m.textContent = ch; return m; }
+      return document.createTextNode(ch);
+    }));
+  }
+  $('#try-rom').textContent = s.romanization;
+  $('#try-meaning').textContent = meaning(s);
 }
 function resetTryView() {
   $('#result').classList.add('hidden');
   $('#trial-note').classList.add('hidden');
   $('#after-result').classList.add('hidden');
-  $('#btn-record').disabled = false;
+  $('#recorder').classList.remove('hidden');
+  $('#btn-skip-record').parentElement.classList.remove('hidden');
+  setMic('idle');
   status('');
 }
-function status(msg, warn = false) {
-  const el = $('#try-status');
-  el.innerHTML = msg; el.classList.toggle('warn', warn);
+function setMic(state) {
+  const mic = $('#btn-record');
+  mic.classList.toggle('rec', state === 'rec');
+  mic.classList.toggle('busy', state === 'busy');
+  mic.disabled = state === 'busy';
+  $('#rec-label').innerHTML = bi(state === 'rec' ? 'try.stop' : state === 'busy' ? 'try.processing' : 'try.tap');
+  $('#timer').classList.toggle('hidden', state !== 'rec');
+  $('#meter').classList.toggle('on', state === 'rec');
+  if (state !== 'rec') $$('#meter i').forEach((i) => { i.style.height = '6px'; });
 }
 
 // 기준 발화 듣기: 누름으로만 시작. 재생 실패와 재생 차단을 구분한다.
 let audio;
 $('#btn-listen').addEventListener('click', () => {
   audio?.pause();
+  const pill = $('#btn-listen');
   audio = new Audio(`/audio/${S.sentence}.wav`);
   let started = false;
-  audio.addEventListener('playing', () => { started = true; setListen('heard'); }, { once: true });
-  audio.addEventListener('error', () => {
-    setListen('play_failed');
-    status('기준 발화를 재생하지 못했습니다. 녹음은 계속할 수 있습니다.<span class="en">The reference audio could not be played. You can still record.</span>', true);
-  }, { once: true });
-  audio.play().catch((e) => {
-    if (e.name === 'NotAllowedError') {
-      setListen('play_blocked');
-      status('브라우저가 소리 재생을 막았습니다.<span class="en">Your browser blocked audio playback.</span>', true);
-    }
-  });
+  audio.addEventListener('playing', () => { started = true; pill.classList.add('playing'); setListen('heard'); }, { once: true });
+  audio.addEventListener('ended', () => pill.classList.remove('playing'), { once: true });
+  audio.addEventListener('error', () => { pill.classList.remove('playing'); setListen('play_failed'); status('try.play_failed', true); }, { once: true });
+  audio.play().catch((e) => { if (e.name === 'NotAllowedError') { setListen('play_blocked'); status('try.play_blocked', true); } });
   setTimeout(() => { if (!started && !audio.error && S.listen !== 'heard') setListen('play_blocked'); }, 4000);
 });
 
-// 녹음: 15초에서 자동 종료.
-let rec, chunks, recTimer, stream;
+// 녹음: 15초에서 자동 종료. 녹음 중 입력 크기를 막대로 보인다.
+let rec, chunks, recTimer, tickTimer, stream, meterCtx, raf;
 $('#btn-record').addEventListener('click', async () => {
   if (rec?.state === 'recording') { rec.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return unavailable('unsupported');
@@ -185,6 +214,7 @@ $('#btn-record').addEventListener('click', async () => {
   } catch (e) {
     return unavailable(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'denied' : e.name === 'NotReadableError' || e.name === 'AbortError' ? 'busy' : 'unsupported');
   }
+  audio?.pause();
   chunks = [];
   rec = new MediaRecorder(stream);
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -192,27 +222,42 @@ $('#btn-record').addEventListener('click', async () => {
   rec.start();
   S.triedHere = true; save();
   resetTryView();
-  const btn = $('#btn-record');
-  btn.innerHTML = '■ 멈추기<span class="en">Stop</span>'; btn.classList.add('recording');
-  status('녹음 중… 문장을 따라 말한 뒤 멈추기를 누르세요.<span class="en">Recording… say the sentence, then press Stop.</span>');
+  setMic('rec');
+  status('try.recording');
+  const t0 = Date.now();
+  const fmt = (ms) => `0:${String(Math.floor(ms / 1000)).padStart(2, '0')}`;
+  tickTimer = setInterval(() => { $('#timer').textContent = `${fmt(Date.now() - t0)} / 0:15`; }, 200);
   recTimer = setTimeout(() => rec.state === 'recording' && rec.stop(), RECORD_LIMIT_MS);
+  startMeter(stream);
 });
+function startMeter(st) {
+  try {
+    meterCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const an = meterCtx.createAnalyser(); an.fftSize = 512;
+    meterCtx.createMediaStreamSource(st).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const bars = $$('#meter i');
+    const loop = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      bars.forEach((b, i) => { const h = 6 + Math.max(0, peak / 128 * 22 * (0.55 + 0.45 * Math.sin(i * 1.7 + Date.now() / 120))); b.style.height = `${h.toFixed(1)}px`; });
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+  } catch { /* 막대 표시는 부가 기능 */ }
+}
+function stopMeter() { cancelAnimationFrame(raf); meterCtx?.close().catch(() => {}); meterCtx = null; }
+
 function unavailable(reason) {
   setAttempt(`unavailable:${reason}`);
-  const msg = {
-    unsupported: '이 브라우저에서는 녹음할 수 없습니다. 듣기는 계속할 수 있습니다.<span class="en">Recording is not supported in this browser. You can still listen.</span>',
-    denied: '마이크 권한이 거부되었습니다. 브라우저 설정에서 허용한 뒤 다시 누르세요.<span class="en">Microphone permission was denied. Allow it in your browser settings and try again.</span>',
-    busy: '다른 앱이 마이크를 쓰고 있습니다.<span class="en">Another app is using the microphone.</span>',
-  }[reason];
-  status(msg, true);
+  status(`try.${reason}`, true);
 }
 
 async function onRecorded() {
-  clearTimeout(recTimer);
-  stream.getTracks().forEach((t) => t.stop());
-  const btn = $('#btn-record');
-  btn.innerHTML = '● 녹음<span class="en">Record</span>'; btn.classList.remove('recording'); btn.disabled = true;
-  status('결과를 만드는 중…<span class="en">Working on your result…</span>');
+  clearTimeout(recTimer); clearInterval(tickTimer); stopMeter();
+  stream.getTracks().forEach((tr) => tr.stop());
+  setMic('busy');
+  status('');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PROCESS_LIMIT_MS);
   try {
@@ -221,30 +266,17 @@ async function onRecorded() {
     const r = await fetch(`/api/analyze?s=${S.sentence}`, { method: 'POST', body: pcm, signal: ctrl.signal, headers: { 'content-type': 'application/octet-stream' } });
     const j = await r.json();
     clearTimeout(timer);
-    if (!j.ok) {
-      status(j.reason === 'ref_missing'
-        ? '이 문장은 아직 준비 중입니다.<span class="en">This sentence is not ready yet.</span>'
-        : '처리하지 못했습니다. 다시 녹음해 주세요.<span class="en">Something went wrong. Please record again.</span>', true);
-    } else if (j.rejected) {
-      setAttempt('rejected');
-      status(`${REJECT[j.rejected] ?? ''} 다시 녹음해 주세요.<span class="en">${REJECT_EN[j.rejected] ?? ''} Please record again.</span>`, true);
-    } else {
-      showResult(j);
-    }
+    setMic('idle');
+    if (!j.ok) status(j.reason === 'ref_missing' ? 'try.ref_missing' : 'try.error', true);
+    else if (j.rejected) { setAttempt('rejected'); status(`rej.${j.rejected}`, true); }
+    else showResult(j);
   } catch (e) {
     clearTimeout(timer);
-    if (e.name === 'AbortError') {
-      setAttempt('aborted');
-      status('처리가 너무 오래 걸려 중단했습니다. 다시 녹음해 주세요.<span class="en">Processing took too long and was stopped. Please record again.</span>', true);
-    } else {
-      status('녹음을 처리하지 못했습니다. 다시 녹음해 주세요.<span class="en">The recording could not be processed. Please record again.</span>', true);
-    }
-  } finally {
-    btn.disabled = false;
+    setMic('idle');
+    if (e.name === 'AbortError') { setAttempt('aborted'); status('try.aborted', true); }
+    else status('try.error', true);
   }
 }
-const REJECT = { too_short: '녹음이 너무 짧습니다.', too_quiet: '소리가 너무 작습니다.', too_noisy: '주변 소음이 큽니다.', syllable_mismatch: '제시한 문장과 길이가 많이 다릅니다.' };
-const REJECT_EN = { too_short: 'The recording was too short.', too_quiet: 'The sound was too quiet.', too_noisy: 'There was too much background noise.', syllable_mismatch: "The recording doesn't match the length of the sentence." };
 
 async function toPcm16k(blob) {
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -262,41 +294,40 @@ async function toPcm16k(blob) {
 
 function showResult(r) {
   S.attempts += 1;
+  S.last = { pick: r.pick, score: r.score };
   S.results.push({ sentence: S.sentence, pick: r.pick, score: r.score });
   save();
   setAttempt('started');
   update({ attempts: S.attempts, result_shown: true });
+  renderResult();
+  $('#recorder').classList.add('hidden');
+  $('#btn-skip-record').parentElement.classList.add('hidden');
+  $('#result').classList.remove('hidden');
+  $('#trial-note').classList.remove('hidden');
+  $('#after-result').classList.remove('hidden');
+  $('#result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function renderResult() {
+  if (!S.last) return;
   const s = SENTENCES[S.sentence];
   const box = $('#result');
   if (S.condition === 'point') {
-    const k = r.pick, pos = k + 1;
-    box.innerHTML = `<p></p><p class="en"></p>`;
-    box.children[0].textContent = `문장의 ${pos}번째 음절 「${s.syllables[k]}」(${s.roman[k]})이 기준 발화와 가장 크게 달랐습니다.`;
-    box.children[1].textContent = `Syllable ${pos} of the sentence, “${s.syllables[k]}” (${s.roman[k]}), differed most from the reference.`;
-    const t = $('#try-text');
-    t.replaceChildren(...s.text.split('').map((ch) => document.createTextNode(ch)));
-    markSyllable(t, s, k);
+    const k = S.last.pick;
+    renderSentence(k);
+    box.innerHTML = `<div class="chips">${s.syllables.map((syl, i) => `<span class="chip${i === k ? ' hit' : ''}"><span class="pos">${i + 1}</span><b>${syl}</b><small>${s.roman[i]}</small></span>`).join('')}</div>
+      <p class="lead">${bi('res.point', { n: k + 1, s: s.syllables[k], r: s.roman[k] })}</p>`;
   } else {
-    box.innerHTML = `<span>종합 점수 · Overall score</span><span class="score"></span>`;
-    box.querySelector('.score').textContent = `${r.score} / 100`;
+    renderSentence();
+    const v = S.last.score, C = 2 * Math.PI * 62;
+    box.innerHTML = `<div class="gauge"><svg viewBox="0 0 150 150"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d5dfc"/><stop offset="1" stop-color="#ff7a59"/></linearGradient></defs>
+      <circle cx="75" cy="75" r="62" fill="none" stroke="#efecff" stroke-width="12"/>
+      <circle cx="75" cy="75" r="62" fill="none" stroke="url(#gg)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(C * v / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 75 75)"/>
+      <text x="75" y="82" text-anchor="middle" font-size="36" font-weight="800" fill="#1b1a2e">${v}</text><text x="75" y="104" text-anchor="middle" font-size="12" fill="#6b6a80">/ 100</text></svg>
+      <div class="lbl">${bi('res.score')}</div></div>`;
   }
-  box.classList.remove('hidden');
-  $('#trial-note').classList.remove('hidden');
-  $('#after-result').classList.remove('hidden');
-  status('');
-}
-function markSyllable(el, s, k) {
-  let n = -1;
-  const parts = [];
-  for (const ch of s.text) {
-    if (/[가-힣]/.test(ch)) n++;
-    if (n === k && /[가-힣]/.test(ch)) { const m = document.createElement('mark'); m.textContent = ch; parts.push(m); }
-    else parts.push(document.createTextNode(ch));
-  }
-  el.replaceChildren(...parts);
 }
 
-$('#btn-again').addEventListener('click', () => { $('#try-text').textContent = SENTENCES[S.sentence].text; resetTryView(); });
+$('#btn-again').addEventListener('click', () => { S.last = null; save(); renderSentence(); resetTryView(); });
 
 // 미착수 이유: 녹음하지 않고 체험 화면을 떠날 때 1회 묻는다.
 function leaveTry(next) {
@@ -317,21 +348,18 @@ $('#btn-skip-record').addEventListener('click', () => leaveTry(goSummary));
 $('#btn-summary').addEventListener('click', goSummary);
 
 // ---------- 5. 결과 요약·출시 안내·사전 등록 ----------
+function renderSummary() {
+  const body = $('#summary-body');
+  if (!S.results?.length) { body.innerHTML = `<p class="muted">${bi('sum.none')}</p>`; return; }
+  body.innerHTML = S.results.map((r) => {
+    const s = SENTENCES[r.sentence];
+    const v = S.condition === 'point' ? `${r.pick + 1} · ${s.syllables[r.pick]} (${s.roman[r.pick]})` : `${r.score} / 100`;
+    return `<div class="row"><span>${s.text}</span><span class="v">${v}</span></div>`;
+  }).join('');
+}
 function goSummary() {
   update({ summary_reached: true });
-  const body = $('#summary-body');
-  if (!S.results.length) {
-    body.innerHTML = '<p>이번에는 결과를 받지 않았습니다.<span class="en">You did not get a result this time.</span></p>';
-  } else {
-    body.replaceChildren(...S.results.map((r) => {
-      const s = SENTENCES[r.sentence];
-      const p = document.createElement('p');
-      p.textContent = S.condition === 'point'
-        ? `${s.text} — ${r.pick + 1}번째 음절 「${s.syllables[r.pick]}」(${s.roman[r.pick]})`
-        : `${s.text} — ${r.score} / 100`;
-      return p;
-    }));
-  }
+  renderSummary();
   show('scr-summary');
 }
 $('#btn-summary-again').addEventListener('click', () => { renderPick(); show('scr-pick'); });
@@ -340,28 +368,34 @@ $('#form-register').addEventListener('submit', async (e) => {
   e.preventDefault();
   const err = $('#register-error');
   const email = $('#email').value.trim();
-  const btn = e.submitter || $('#form-register button');
+  const btn = $('#form-register button');
   err.classList.add('hidden');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-    err.innerHTML = '이메일 형식을 확인해 주세요.<span class="en">Please check the email format.</span>';
-    return err.classList.remove('hidden');
-  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { err.innerHTML = bi('reg.format'); return err.classList.remove('hidden'); }
   btn.disabled = true;
   try {
     const r = await post('/api/register', { email, token: S.token });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) { $('#email').value = ''; show('scr-done'); return; }
-    err.innerHTML = j.reason === 'format'
-      ? '이메일 형식을 확인해 주세요.<span class="en">Please check the email format.</span>'
-      : '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.<span class="en">Could not save. Please try again shortly.</span>';
+    err.innerHTML = bi(j.reason === 'format' ? 'reg.format' : 'reg.store');
   } catch {
-    err.innerHTML = '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.<span class="en">Could not save. Please try again shortly.</span>';
+    err.innerHTML = bi('reg.store');
   } finally { btn.disabled = false; }
   err.classList.remove('hidden');
 });
 
 // ---------- 6. 등록 완료 ----------
 $('#btn-done-again').addEventListener('click', () => { renderPick(); show('scr-pick'); });
+
+// ---------- 언어 변경 시 동적 영역 다시 그리기 ----------
+window.addEventListener('langchange', () => {
+  if (S.screen === 'scr-pick') renderPick();
+  if (S.screen === 'scr-try' && S.sentence) {
+    if ($('#result').classList.contains('hidden')) renderSentence(); else renderResult();
+    const recState = $('#btn-record').classList.contains('rec') ? 'rec' : $('#btn-record').classList.contains('busy') ? 'busy' : 'idle';
+    $('#rec-label').innerHTML = bi(recState === 'rec' ? 'try.stop' : recState === 'busy' ? 'try.processing' : 'try.tap');
+  }
+  if (S.screen === 'scr-summary') renderSummary();
+});
 
 // ---------- 새로고침 복원 ----------
 if (S.token && S.screen && S.screen !== 'scr-notice') {

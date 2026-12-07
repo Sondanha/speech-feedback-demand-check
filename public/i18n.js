@@ -1,0 +1,167 @@
+// 화면 언어 5종. 한국어 원문을 위에, 선택한 언어를 아래에 병기한다.
+// 선택한 언어는 집계로 보내지 않고 기기에도 저장하지 않으며 주소 변수 ?lang= 로만 유지한다.
+export const LANGS = { en: 'English', zh: '中文(简体)', ja: '日本語', vi: 'Tiếng Việt', th: 'ไทย' };
+
+export function detectLang() {
+  const p = new URLSearchParams(location.search).get('lang');
+  if (p && LANGS[p]) return p;
+  for (const l of navigator.languages || [navigator.language || 'en']) {
+    const k = l.toLowerCase().slice(0, 2);
+    if (LANGS[k]) return k;
+  }
+  return 'en';
+}
+export let lang = detectLang();
+export function setLang(l) {
+  lang = l;
+  const u = new URL(location.href);
+  u.searchParams.set('lang', l);
+  history.replaceState(history.state, '', u);
+  document.documentElement.dataset.lang = l;
+  applyI18n();
+  window.dispatchEvent(new Event('langchange'));
+  document.querySelectorAll('a[data-keep-lang]').forEach((a) => {
+    const h = new URL(a.getAttribute('href'), location.origin);
+    h.searchParams.set('lang', l);
+    a.href = h.pathname + h.search;
+  });
+}
+
+export const CONTACT = {
+  ko: '한국외국어대학교 「비즈니스시스템분석및설계」 수강생(학번 202300487) · 연락처 확정 예정',
+  tr: 'Student, Business System Analysis and Design course, Hankuk University of Foreign Studies (ID 202300487) · contact to be confirmed',
+};
+
+const fill = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function t(key, vars) {
+  const e = STR[key];
+  if (!e) return { ko: key, tr: '' };
+  return { ko: fill(e.ko, vars), tr: fill(e[lang] ?? e.en, vars) };
+}
+// 한국어 + 번역 두 줄 HTML
+export function bi(key, vars) {
+  const { ko, tr } = t(key, vars);
+  return `<span class="ko">${esc(ko)}</span><span class="tr" lang="${lang}">${esc(tr)}</span>`;
+}
+export function applyI18n(root = document) {
+  root.querySelectorAll('[data-i18n]').forEach((el) => { el.innerHTML = bi(el.dataset.i18n); });
+  root.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = t(el.dataset.i18nPh).tr; });
+  root.querySelectorAll('[data-i18n-aria]').forEach((el) => { const x = t(el.dataset.i18nAria); el.setAttribute('aria-label', `${x.ko} · ${x.tr}`); });
+}
+export function mountLangSelect(sel) {
+  sel.replaceChildren(...Object.entries(LANGS).map(([k, name]) => { const o = document.createElement('option'); o.value = k; o.textContent = name; return o; }));
+  sel.value = lang;
+  sel.addEventListener('change', () => setLang(sel.value));
+  setLang(lang);
+}
+
+const STR = {
+  'app.name': { ko: '따라 말하기', en: 'Speak Along', zh: '跟读练习', ja: 'まねして話そう', vi: 'Nói theo', th: 'พูดตาม' },
+  'lang.label': { ko: '화면 언어', en: 'Language', zh: '界面语言', ja: '表示言語', vi: 'Ngôn ngữ', th: 'ภาษา' },
+  'step.1': { ko: '동의', en: 'Consent', zh: '同意', ja: '同意', vi: 'Đồng ý', th: 'ยินยอม' },
+  'step.2': { ko: '질문', en: 'Questions', zh: '问题', ja: '質問', vi: 'Câu hỏi', th: 'คำถาม' },
+  'step.3': { ko: '문장', en: 'Sentence', zh: '句子', ja: '文', vi: 'Câu', th: 'ประโยค' },
+  'step.4': { ko: '말하기', en: 'Speak', zh: '跟读', ja: '話す', vi: 'Nói', th: 'พูด' },
+  'step.5': { ko: '결과', en: 'Results', zh: '结果', ja: '結果', vi: 'Kết quả', th: 'ผลลัพธ์' },
+
+  'hero.title': { ko: '한국어 문장을 듣고 따라 말해 보세요', en: 'Listen to a Korean sentence and say it back', zh: '听一句韩语，然后跟着说', ja: '韓国語の文を聞いて、まねして話してみましょう', vi: 'Nghe một câu tiếng Hàn rồi nói theo', th: 'ฟังประโยคภาษาเกาหลีแล้วพูดตาม' },
+  'hero.sub': { ko: '기준 발화와 비교한 결과를 바로 보여 드립니다.', en: 'You will see how your speech compares with a reference recording.', zh: '系统会立即显示与标准发音比较的结果。', ja: '基準の発音と比べた結果をすぐにお見せします。', vi: 'Bạn sẽ thấy ngay kết quả so sánh với bản phát âm mẫu.', th: 'ระบบจะแสดงผลการเปรียบเทียบกับเสียงต้นแบบทันที' },
+  'notice.h': { ko: '시작 전 안내', en: 'Before you start', zh: '开始前须知', ja: 'はじめる前に', vi: 'Trước khi bắt đầu', th: 'ก่อนเริ่มใช้งาน' },
+  'notice.translated': { ko: '번역본이며 한국어 원문이 우선합니다.', en: 'This is a translation; the Korean original prevails.', zh: '此为译文，以韩文原文为准。', ja: 'これは翻訳版であり、韓国語の原文が優先します。', vi: 'Đây là bản dịch; bản gốc tiếng Hàn được ưu tiên.', th: 'นี่คือฉบับแปล หากมีข้อขัดแย้งให้ถือตามต้นฉบับภาษาเกาหลี' },
+  'notice.more': { ko: '나머지 안내 펼치기', en: 'Show the rest', zh: '展开其余说明', ja: '残りの案内を表示', vi: 'Xem phần còn lại', th: 'ดูส่วนที่เหลือ' },
+  n1: { ko: '녹음한 음성은 판정에만 사용하며 저장하지 않습니다. 응답 직후 폐기하고 파일이나 기록으로 남기지 않으며 학습이나 다른 목적으로 재사용하지 않습니다.', en: 'Your recording is used only to produce the result and is not stored. It is discarded right after the response, never kept as a file or log, and never reused for training or any other purpose.', zh: '录音仅用于生成结果，不会被保存。返回结果后立即删除，不以文件或记录形式保留，也不会用于训练或其他任何目的。', ja: '録音した音声は判定にのみ使用し、保存しません。応答の直後に破棄し、ファイルや記録として残さず、学習やその他の目的に再利用しません。', vi: 'Bản ghi âm chỉ được dùng để tạo kết quả và không được lưu lại. Bản ghi bị xóa ngay sau khi phản hồi, không lưu dưới dạng tệp hay nhật ký, và không được dùng lại để huấn luyện hay bất kỳ mục đích nào khác.', th: 'เสียงที่บันทึกจะใช้เพื่อประมวลผลผลลัพธ์เท่านั้นและจะไม่ถูกจัดเก็บ ระบบจะลบทันทีหลังตอบกลับ ไม่เก็บเป็นไฟล์หรือบันทึก และไม่นำไปใช้ฝึกระบบหรือเพื่อวัตถุประสงค์อื่นใด' },
+  n2: { ko: '만 14세 이상만 이용할 수 있습니다.', en: 'Only people aged 14 or older may use this service.', zh: '仅限年满14周岁者使用。', ja: '満14歳以上の方のみご利用いただけます。', vi: 'Chỉ người từ đủ 14 tuổi trở lên mới được sử dụng.', th: 'ใช้งานได้เฉพาะผู้ที่มีอายุ 14 ปีบริบูรณ์ขึ้นไป' },
+  n3: { ko: '동의한 뒤에 유입 경로를 포함한 익명 항목 16가지가 전송되며 전송 본문에 식별 정보를 포함하지 않습니다. 다만 배포와 저장을 맡은 외부 서비스가 접속 기록(접속 주소·단말 정보)을 자체 보관할 수 있으며 그 범위는 본 시스템이 정하지 않습니다.', en: 'After you agree, 16 anonymous items, including how you arrived here, are sent. They contain no identifying information. However, the external services that host and store this service may keep their own access logs (IP address, device information), and their scope is not set by this system.', zh: '同意后，将发送包括访问来源在内的16项匿名信息，其中不包含任何可识别个人身份的信息。但负责部署和存储的外部服务可能自行保存访问记录（IP地址、设备信息），其范围不由本系统决定。', ja: '同意後、流入経路を含む匿名の16項目が送信されます。送信内容に個人を識別できる情報は含まれません。ただし、配信と保存を担う外部サービスがアクセス記録（IPアドレス・端末情報）を独自に保管する場合があり、その範囲は本システムでは定めていません。', vi: 'Sau khi bạn đồng ý, 16 mục ẩn danh, bao gồm nguồn truy cập, sẽ được gửi đi và không chứa thông tin nhận dạng. Tuy nhiên, các dịch vụ bên ngoài phụ trách triển khai và lưu trữ có thể tự lưu nhật ký truy cập (địa chỉ IP, thông tin thiết bị), và phạm vi đó không do hệ thống này quyết định.', th: 'หลังจากคุณยินยอม ระบบจะส่งข้อมูลนิรนาม 16 รายการ รวมถึงช่องทางที่คุณเข้ามา โดยไม่มีข้อมูลที่ระบุตัวตน อย่างไรก็ตาม บริการภายนอกที่ดูแลการเผยแพร่และการจัดเก็บอาจเก็บบันทึกการเข้าใช้ (ที่อยู่ IP ข้อมูลอุปกรณ์) ไว้เอง และขอบเขตดังกล่าวไม่ได้กำหนดโดยระบบนี้' },
+  n4: { ko: '수집 목적은 기능 개선과 수업 과제의 측정입니다. 이메일은 수집 개시일로부터 90일 또는 출시 안내 발송 후 30일 중 먼저 오는 날까지 보관하고 그날 명단 전체를 삭제하며, 측정이 끝나면 발송 여부와 관계없이 삭제합니다.', en: 'Data is collected to improve the feature and for measurement in a university course project. Emails are kept until 90 days after collection began or 30 days after the launch notice is sent, whichever comes first, when the whole list is deleted. The list is also deleted when measurement ends, whether or not a notice was sent.', zh: '收集目的为改进功能及课程作业的测量。电子邮箱保存至收集开始之日起90天或发送上线通知后30天（以先到者为准），届时删除全部名单；测量结束后，无论是否发送通知均予以删除。', ja: '収集の目的は機能改善と授業課題の測定です。メールアドレスは収集開始日から90日、またはリリース案内の送信から30日のいずれか早い日まで保管し、その日に名簿全体を削除します。測定が終了した場合は、送信の有無にかかわらず削除します。', vi: 'Mục đích thu thập là cải thiện tính năng và đo lường cho bài tập môn học. Email được lưu đến mốc nào đến trước: 90 ngày kể từ ngày bắt đầu thu thập hoặc 30 ngày sau khi gửi thông báo ra mắt; vào ngày đó toàn bộ danh sách sẽ bị xóa. Khi kết thúc đo lường, danh sách cũng bị xóa dù đã gửi thông báo hay chưa.', th: 'วัตถุประสงค์ของการเก็บข้อมูลคือการปรับปรุงฟีเจอร์และการวัดผลสำหรับงานในรายวิชา อีเมลจะถูกเก็บไว้จนถึง 90 วันนับจากวันที่เริ่มเก็บ หรือ 30 วันหลังส่งประกาศเปิดตัว แล้วแต่ว่าวันใดถึงก่อน และในวันนั้นจะลบรายชื่อทั้งหมด เมื่อสิ้นสุดการวัดผล จะลบรายชื่อไม่ว่าจะส่งประกาศแล้วหรือไม่' },
+  n5: { ko: '삭제 요청은 언제든 가능하며 확인 링크 클릭으로 처리됩니다. 다만 익명 집계의 등록 여부는 식별이 불가능해 되돌아가지 않습니다.', en: "You can request deletion at any time; it is completed when you click the confirmation link. The anonymous 'signed up' record cannot be linked to you and is therefore not reversed.", zh: '可随时申请删除，点击确认链接后即完成处理。但匿名统计中的“是否登记”无法识别到个人，因此不会撤回。', ja: '削除の依頼はいつでも可能で、確認リンクをクリックすると処理されます。ただし、匿名集計の登録有無は個人を識別できないため、元に戻りません。', vi: 'Bạn có thể yêu cầu xóa bất cứ lúc nào; yêu cầu được xử lý khi bạn nhấn vào liên kết xác nhận. Tuy nhiên, trạng thái “đã đăng ký” trong thống kê ẩn danh không thể liên kết với bạn nên sẽ không được hoàn tác.', th: 'คุณขอลบข้อมูลได้ทุกเมื่อ โดยจะดำเนินการเมื่อคลิกลิงก์ยืนยัน อย่างไรก็ตาม สถานะ “ลงทะเบียนแล้ว” ในสถิตินิรนามไม่สามารถเชื่อมโยงถึงตัวคุณได้ จึงไม่ถูกย้อนกลับ' },
+  n6: { ko: '결과의 형태가 무작위로 배정되어 사람마다 다를 수 있습니다.', en: 'The form of the result is assigned at random and may differ from person to person.', zh: '结果的呈现形式为随机分配，因人而异。', ja: '結果の表示形式は無作為に割り当てられ、人によって異なる場合があります。', vi: 'Hình thức hiển thị kết quả được phân ngẫu nhiên và có thể khác nhau giữa mọi người.', th: 'รูปแบบของผลลัพธ์ถูกสุ่มกำหนด จึงอาจแตกต่างกันในแต่ละคน' },
+  n7: { ko: '본 단계는 시험 단계이며 산출 결과를 교정의 근거로 삼지 마십시오.', en: 'This is a trial stage. Do not use the results as a basis for correcting your pronunciation.', zh: '本阶段为测试阶段，请勿将结果作为纠正发音的依据。', ja: '本段階は試験段階です。結果を発音矯正の根拠にしないでください。', vi: 'Đây là giai đoạn thử nghiệm. Vui lòng không dùng kết quả làm căn cứ để sửa phát âm.', th: 'ขณะนี้เป็นช่วงทดลอง โปรดอย่าใช้ผลลัพธ์เป็นเกณฑ์ในการแก้ไขการออกเสียง' },
+  n8: { ko: '저장·배포·메일 발송에 외부 서비스를 씁니다. Vercel(배포·음성 판정 처리), Supabase(익명 집계와 등록자 명단 저장, 삭제 확인 메일 발송).', en: 'External services are used for storage, hosting and email: Vercel (hosting and processing of the result) and Supabase (storing anonymous records and the sign-up list, and sending deletion-confirmation emails).', zh: '存储、部署及邮件发送使用外部服务：Vercel（部署、语音判定处理）、Supabase（存储匿名统计与登记名单、发送删除确认邮件）。', ja: '保存・配信・メール送信に外部サービスを利用します。Vercel（配信・音声判定の処理）、Supabase（匿名集計と登録者名簿の保存、削除確認メールの送信）。', vi: 'Chúng tôi dùng dịch vụ bên ngoài để lưu trữ, triển khai và gửi email: Vercel (triển khai, xử lý đánh giá giọng nói), Supabase (lưu thống kê ẩn danh và danh sách đăng ký, gửi email xác nhận xóa).', th: 'ใช้บริการภายนอกสำหรับการจัดเก็บ การเผยแพร่ และการส่งอีเมล ได้แก่ Vercel (การเผยแพร่และการประมวลผลเสียง) และ Supabase (จัดเก็บสถิตินิรนามและรายชื่อผู้ลงทะเบียน ส่งอีเมลยืนยันการลบ)' },
+  n9: { ko: '다시 온 사실을 표시하기 위해 이 브라우저에 표시 하나를 남기며, 브라우저 기록을 지우면 사라집니다.', en: 'One marker is kept in this browser to note a return visit. It disappears when you clear your browser data.', zh: '为标记再次访问，会在此浏览器中保留一个标记，清除浏览器数据后即消失。', ja: '再訪問を示すため、このブラウザに目印を1つ残します。ブラウザのデータを消去すると消えます。', vi: 'Một dấu được lưu trong trình duyệt này để ghi nhận lần quay lại; dấu này sẽ mất khi bạn xóa dữ liệu trình duyệt.', th: 'ระบบจะเก็บเครื่องหมายหนึ่งรายการไว้ในเบราว์เซอร์นี้เพื่อระบุการกลับมาเยี่ยมชม และจะหายไปเมื่อคุณล้างข้อมูลเบราว์เซอร์' },
+  n10: { ko: '수집 주체와 연락처', en: 'Data controller and contact', zh: '收集主体及联系方式', ja: '収集主体と連絡先', vi: 'Đơn vị thu thập và liên hệ', th: 'ผู้เก็บข้อมูลและช่องทางติดต่อ' },
+  'consent.btn': { ko: '위 내용에 동의하고 시작', en: 'Agree and start', zh: '同意并开始', ja: '同意してはじめる', vi: 'Đồng ý và bắt đầu', th: 'ยินยอมและเริ่ม' },
+  'age.h': { ko: '나이를 확인해 주세요', en: 'Please confirm your age', zh: '请确认您的年龄', ja: '年齢を確認してください', vi: 'Vui lòng xác nhận độ tuổi', th: 'โปรดยืนยันอายุของคุณ' },
+  'age.ok': { ko: '만 14세 이상입니다', en: 'I am 14 or older', zh: '我已年满14周岁', ja: '14歳以上です', vi: 'Tôi từ 14 tuổi trở lên', th: 'ฉันอายุ 14 ปีขึ้นไป' },
+  'age.under': { ko: '만 14세 미만입니다', en: 'I am under 14', zh: '我未满14周岁', ja: '14歳未満です', vi: 'Tôi dưới 14 tuổi', th: 'ฉันอายุต่ำกว่า 14 ปี' },
+  'agestop.h': { ko: '이용할 수 없습니다', en: 'Not available', zh: '无法使用', ja: 'ご利用いただけません', vi: 'Không thể sử dụng', th: 'ไม่สามารถใช้งานได้' },
+  'agestop.p': { ko: '이 체험은 만 14세 이상만 이용할 수 있습니다.', en: 'This trial is only available to people aged 14 or older.', zh: '本体验仅限年满14周岁者使用。', ja: 'この体験は14歳以上の方のみご利用いただけます。', vi: 'Trải nghiệm này chỉ dành cho người từ 14 tuổi trở lên.', th: 'การทดลองนี้ใช้ได้เฉพาะผู้ที่มีอายุ 14 ปีขึ้นไป' },
+  'erase.link': { ko: '등록 정보 삭제 요청', en: 'Request deletion of my sign-up', zh: '申请删除登记信息', ja: '登録情報の削除依頼', vi: 'Yêu cầu xóa thông tin đăng ký', th: 'ขอลบข้อมูลการลงทะเบียน' },
+
+  'scr.h': { ko: '두 가지만 여쭐게요', en: 'Just two quick questions', zh: '只问两个问题', ja: '2つだけ質問させてください', vi: 'Chỉ hai câu hỏi ngắn', th: 'ขอถามสั้น ๆ สองข้อ' },
+  'scr.hint': { ko: '답하지 않고 넘어가도 체험할 수 있습니다.', en: 'You can skip these and still try it.', zh: '不回答也可以继续体验。', ja: '答えずに進んでも体験できます。', vi: 'Bạn có thể bỏ qua mà vẫn trải nghiệm được.', th: 'ข้ามได้โดยยังใช้งานได้ตามปกติ' },
+  'q1': { ko: '한국어를 배우기 시작한 계기는 무엇인가요?', en: 'What made you start learning Korean?', zh: '您开始学习韩语的契机是什么？', ja: '韓国語を学び始めたきっかけは何ですか？', vi: 'Điều gì khiến bạn bắt đầu học tiếng Hàn?', th: 'อะไรทำให้คุณเริ่มเรียนภาษาเกาหลี' },
+  'q1.kcontent': { ko: '한국 드라마·음악·웹툰 등 콘텐츠', en: 'Korean dramas, music, webtoons, etc.', zh: '韩剧、音乐、网漫等内容', ja: '韓国ドラマ・音楽・ウェブトゥーンなど', vi: 'Phim, nhạc, webtoon Hàn Quốc…', th: 'ซีรีส์ เพลง เว็บตูนเกาหลี ฯลฯ' },
+  'q1.travel': { ko: '여행', en: 'Travel', zh: '旅行', ja: '旅行', vi: 'Du lịch', th: 'ท่องเที่ยว' },
+  'q1.work_study': { ko: '일 또는 학업', en: 'Work or study', zh: '工作或学业', ja: '仕事または学業', vi: 'Công việc hoặc học tập', th: 'งานหรือการเรียน' },
+  'q1.people': { ko: '가족·친구·연인', en: 'Family, friends or a partner', zh: '家人、朋友或恋人', ja: '家族・友人・恋人', vi: 'Gia đình, bạn bè hoặc người yêu', th: 'ครอบครัว เพื่อน หรือคนรัก' },
+  'q1.other': { ko: '기타', en: 'Other', zh: '其他', ja: 'その他', vi: 'Khác', th: 'อื่น ๆ' },
+  'q2': { ko: '최근 8주 안에 한국어 정규 과정이나 개인 교습을 들었나요?', en: 'In the last 8 weeks, have you taken a formal Korean course or private lessons?', zh: '最近8周内，您是否参加过正式的韩语课程或个人辅导？', ja: '最近8週間以内に、韓国語の正規課程や個人レッスンを受けましたか？', vi: 'Trong 8 tuần gần đây, bạn có học khóa tiếng Hàn chính quy hoặc học kèm riêng không?', th: 'ใน 8 สัปดาห์ที่ผ่านมา คุณได้เรียนหลักสูตรภาษาเกาหลีอย่างเป็นทางการหรือเรียนพิเศษหรือไม่' },
+  'q2.yes': { ko: '네', en: 'Yes', zh: '是', ja: 'はい', vi: 'Có', th: 'ใช่' },
+  'q2.no': { ko: '아니요', en: 'No', zh: '否', ja: 'いいえ', vi: 'Không', th: 'ไม่ใช่' },
+  'btn.skip': { ko: '건너뛰기', en: 'Skip', zh: '跳过', ja: 'スキップ', vi: 'Bỏ qua', th: 'ข้าม' },
+  'btn.next': { ko: '다음', en: 'Next', zh: '下一步', ja: '次へ', vi: 'Tiếp', th: 'ถัดไป' },
+
+  'pick.h': { ko: '따라 말할 문장을 고르세요', en: 'Choose a sentence to say', zh: '请选择要跟读的句子', ja: '話す文を選んでください', vi: 'Chọn câu để nói theo', th: 'เลือกประโยคที่จะพูดตาม' },
+  'pick.sub': { ko: '이야기 속 대사 3개를 준비했습니다.', en: 'Three lines from a story are ready.', zh: '准备了故事中的3句台词。', ja: '物語のセリフを3つ用意しました。', vi: 'Có sẵn 3 câu thoại trong câu chuyện.', th: 'เตรียมบทพูดจากเรื่องราวไว้ 3 ประโยค' },
+
+  'try.back': { ko: '문장 목록', en: 'Sentences', zh: '句子列表', ja: '文の一覧', vi: 'Danh sách câu', th: 'รายการประโยค' },
+  'try.listen': { ko: '기준 발화 듣기', en: 'Listen', zh: '听标准发音', ja: 'お手本を聞く', vi: 'Nghe mẫu', th: 'ฟังเสียงต้นแบบ' },
+  'try.tap': { ko: '눌러서 녹음', en: 'Tap to record', zh: '点击录音', ja: 'タップして録音', vi: 'Nhấn để ghi âm', th: 'แตะเพื่ออัดเสียง' },
+  'try.stop': { ko: '눌러서 멈추기', en: 'Tap to stop', zh: '点击停止', ja: 'タップして停止', vi: 'Nhấn để dừng', th: 'แตะเพื่อหยุด' },
+  'try.recording': { ko: '녹음 중… 문장을 따라 말한 뒤 멈추세요.', en: 'Recording… say the sentence, then stop.', zh: '录音中……说完句子后请停止。', ja: '録音中…文を話したら停止してください。', vi: 'Đang ghi âm… nói xong câu rồi dừng lại.', th: 'กำลังอัดเสียง… พูดประโยคแล้วกดหยุด' },
+  'try.processing': { ko: '결과를 만드는 중…', en: 'Working on your result…', zh: '正在生成结果……', ja: '結果を作成中…', vi: 'Đang tạo kết quả…', th: 'กำลังประมวลผล…' },
+  'try.play_failed': { ko: '기준 발화를 재생하지 못했습니다. 녹음은 계속할 수 있습니다.', en: 'The reference audio could not be played. You can still record.', zh: '无法播放标准发音。仍可继续录音。', ja: 'お手本を再生できませんでした。録音は続けられます。', vi: 'Không phát được bản mẫu. Bạn vẫn có thể ghi âm.', th: 'ไม่สามารถเล่นเสียงต้นแบบได้ แต่ยังอัดเสียงต่อได้' },
+  'try.play_blocked': { ko: '브라우저가 소리 재생을 막았습니다.', en: 'Your browser blocked audio playback.', zh: '浏览器阻止了音频播放。', ja: 'ブラウザが音声の再生をブロックしました。', vi: 'Trình duyệt đã chặn phát âm thanh.', th: 'เบราว์เซอร์บล็อกการเล่นเสียง' },
+  'try.unsupported': { ko: '이 브라우저에서는 녹음할 수 없습니다. 듣기는 계속할 수 있습니다.', en: 'Recording is not supported in this browser. You can still listen.', zh: '此浏览器不支持录音。仍可收听。', ja: 'このブラウザでは録音できません。聞くことはできます。', vi: 'Trình duyệt này không hỗ trợ ghi âm. Bạn vẫn có thể nghe.', th: 'เบราว์เซอร์นี้ไม่รองรับการอัดเสียง แต่ยังฟังได้' },
+  'try.denied': { ko: '마이크 권한이 거부되었습니다. 브라우저 설정에서 허용한 뒤 다시 누르세요.', en: 'Microphone access was denied. Allow it in your browser settings and try again.', zh: '麦克风权限被拒绝。请在浏览器设置中允许后重试。', ja: 'マイクの許可が拒否されました。ブラウザの設定で許可してから、もう一度押してください。', vi: 'Quyền micro bị từ chối. Hãy cho phép trong cài đặt trình duyệt rồi thử lại.', th: 'ไม่ได้รับอนุญาตให้ใช้ไมโครโฟน โปรดอนุญาตในการตั้งค่าเบราว์เซอร์แล้วลองอีกครั้ง' },
+  'try.busy': { ko: '다른 앱이 마이크를 쓰고 있습니다.', en: 'Another app is using the microphone.', zh: '其他应用正在使用麦克风。', ja: '別のアプリがマイクを使用しています。', vi: 'Một ứng dụng khác đang dùng micro.', th: 'มีแอปอื่นกำลังใช้ไมโครโฟน' },
+  'try.ref_missing': { ko: '이 문장은 아직 준비 중입니다.', en: 'This sentence is not ready yet.', zh: '此句子尚在准备中。', ja: 'この文はまだ準備中です。', vi: 'Câu này vẫn đang được chuẩn bị.', th: 'ประโยคนี้ยังไม่พร้อมใช้งาน' },
+  'try.error': { ko: '처리하지 못했습니다. 다시 녹음해 주세요.', en: 'Something went wrong. Please record again.', zh: '处理失败，请重新录音。', ja: '処理できませんでした。もう一度録音してください。', vi: 'Đã xảy ra lỗi. Vui lòng ghi âm lại.', th: 'เกิดข้อผิดพลาด โปรดอัดเสียงอีกครั้ง' },
+  'try.aborted': { ko: '처리가 너무 오래 걸려 중단했습니다. 다시 녹음해 주세요.', en: 'Processing took too long and was stopped. Please record again.', zh: '处理时间过长已中止，请重新录音。', ja: '処理に時間がかかりすぎたため中断しました。もう一度録音してください。', vi: 'Xử lý quá lâu nên đã dừng. Vui lòng ghi âm lại.', th: 'การประมวลผลใช้เวลานานเกินไปจึงหยุดไว้ โปรดอัดเสียงอีกครั้ง' },
+  'rej.too_short': { ko: '녹음이 너무 짧습니다. 다시 녹음해 주세요.', en: 'The recording was too short. Please record again.', zh: '录音太短，请重新录音。', ja: '録音が短すぎます。もう一度録音してください。', vi: 'Bản ghi quá ngắn. Vui lòng ghi âm lại.', th: 'เสียงที่อัดสั้นเกินไป โปรดอัดใหม่' },
+  'rej.too_quiet': { ko: '소리가 너무 작습니다. 다시 녹음해 주세요.', en: 'The sound was too quiet. Please record again.', zh: '声音太小，请重新录音。', ja: '音が小さすぎます。もう一度録音してください。', vi: 'Âm thanh quá nhỏ. Vui lòng ghi âm lại.', th: 'เสียงเบาเกินไป โปรดอัดใหม่' },
+  'rej.too_noisy': { ko: '주변 소음이 큽니다. 다시 녹음해 주세요.', en: 'There was too much background noise. Please record again.', zh: '周围噪音太大，请重新录音。', ja: '周りの雑音が大きすぎます。もう一度録音してください。', vi: 'Tiếng ồn xung quanh quá lớn. Vui lòng ghi âm lại.', th: 'เสียงรบกวนรอบข้างดังเกินไป โปรดอัดใหม่' },
+  'rej.syllable_mismatch': { ko: '제시한 문장과 길이가 많이 다릅니다. 다시 녹음해 주세요.', en: "The recording doesn't match the length of the sentence. Please record again.", zh: '录音与句子长度差异较大，请重新录音。', ja: '文の長さと大きく異なります。もう一度録音してください。', vi: 'Bản ghi khác nhiều so với độ dài của câu. Vui lòng ghi âm lại.', th: 'ความยาวของเสียงต่างจากประโยคมาก โปรดอัดใหม่' },
+  'res.point': { ko: '{n}번째 음절 「{s}」({r})이 기준 발화와 가장 크게 달랐습니다.', en: 'Syllable {n}, “{s}” ({r}), differed most from the reference.', zh: '第{n}个音节「{s}」({r})与标准发音差异最大。', ja: '{n}番目の音節「{s}」({r})がお手本と最も大きく異なりました。', vi: 'Âm tiết thứ {n} “{s}” ({r}) khác với bản mẫu nhiều nhất.', th: 'พยางค์ที่ {n} “{s}” ({r}) ต่างจากเสียงต้นแบบมากที่สุด' },
+  'res.score': { ko: '종합 점수', en: 'Overall score', zh: '综合得分', ja: '総合スコア', vi: 'Điểm tổng', th: 'คะแนนรวม' },
+  'res.trial': { ko: '시험 단계의 산출이며 교정의 근거로 삼지 마십시오.', en: 'This is a trial output. Do not use it as a basis for correction.', zh: '此为测试阶段的结果，请勿作为纠正发音的依据。', ja: '試験段階の結果です。矯正の根拠にしないでください。', vi: 'Đây là kết quả thử nghiệm. Đừng dùng làm căn cứ để sửa phát âm.', th: 'นี่คือผลลัพธ์ช่วงทดลอง โปรดอย่าใช้เป็นเกณฑ์ในการแก้ไข' },
+  'btn.again': { ko: '다시 말하기', en: 'Say it again', zh: '再说一次', ja: 'もう一度話す', vi: 'Nói lại', th: 'พูดอีกครั้ง' },
+  'btn.results': { ko: '결과 보기', en: 'See results', zh: '查看结果', ja: '結果を見る', vi: 'Xem kết quả', th: 'ดูผลลัพธ์' },
+  'btn.skipRecord': { ko: '녹음하지 않고 넘어가기', en: 'Continue without recording', zh: '不录音，继续', ja: '録音せずに進む', vi: 'Tiếp tục mà không ghi âm', th: 'ดำเนินการต่อโดยไม่อัดเสียง' },
+
+  'skip.h': { ko: '녹음하지 않은 이유를 알려 주세요', en: "Why didn't you record?", zh: '请告诉我们您没有录音的原因', ja: '録音しなかった理由を教えてください', vi: 'Vì sao bạn không ghi âm?', th: 'ทำไมคุณจึงไม่อัดเสียง' },
+  'skip.cannot_speak_now': { ko: '지금은 소리를 낼 수 없다', en: "I can't speak out loud right now", zh: '现在不方便出声', ja: '今は声を出せない', vi: 'Bây giờ tôi không thể nói thành tiếng', th: 'ตอนนี้ไม่สะดวกออกเสียง' },
+  'skip.later': { ko: '나중에 하겠다', en: "I'll do it later", zh: '以后再说', ja: 'あとでやる', vi: 'Tôi sẽ làm sau', th: 'จะทำทีหลัง' },
+  'skip.browsing': { ko: '그냥 둘러보는 중이다', en: 'Just looking around', zh: '只是随便看看', ja: '見ているだけ', vi: 'Chỉ đang xem thử', th: 'แค่ดูเฉย ๆ' },
+  'skip.unsure': { ko: '잘 모르겠다', en: 'Not sure', zh: '不太清楚', ja: 'よくわからない', vi: 'Không chắc', th: 'ไม่แน่ใจ' },
+  'skip.no_answer': { ko: '답하지 않음', en: 'Prefer not to say', zh: '不回答', ja: '答えない', vi: 'Không muốn trả lời', th: 'ไม่ตอบ' },
+
+  'sum.h': { ko: '체험 요약', en: 'Your summary', zh: '体验总结', ja: '体験のまとめ', vi: 'Tóm tắt', th: 'สรุปผล' },
+  'sum.none': { ko: '이번에는 결과를 받지 않았습니다.', en: 'You did not get a result this time.', zh: '本次没有获得结果。', ja: '今回は結果を受け取りませんでした。', vi: 'Lần này bạn chưa nhận được kết quả.', th: 'ครั้งนี้คุณยังไม่ได้รับผลลัพธ์' },
+  'launch.badge': { ko: '출시 예정', en: 'Coming soon', zh: '即将上线', ja: '近日公開', vi: 'Sắp ra mắt', th: 'เร็ว ๆ นี้' },
+  'launch.h': { ko: '이야기를 보며 따라 말하는 한국어 학습', en: 'Learn Korean by speaking along with a story', zh: '边看故事边跟读的韩语学习', ja: '物語を見ながらまねして話す韓国語学習', vi: 'Học tiếng Hàn bằng cách nói theo câu chuyện', th: 'เรียนภาษาเกาหลีด้วยการพูดตามเรื่องราว' },
+  'launch.p': { ko: '연속되는 이야기를 보고 그 대사를 따라 말하며 어긋난 지점을 한 문장으로 확인하는 학습을 준비하고 있습니다.', en: 'We are preparing a way to learn by watching a continuing story, saying its lines along with the characters, and seeing in one sentence where your speech differed.', zh: '我们正在准备一种学习方式：观看连续的故事，跟读其中的台词，并用一句话确认发音偏差的地方。', ja: '続いていく物語を見ながらセリフをまねして話し、ずれた箇所を一文で確認する学習を準備しています。', vi: 'Chúng tôi đang chuẩn bị cách học: xem một câu chuyện liên tục, nói theo lời thoại và xem trong một câu nơi bạn nói lệch so với mẫu.', th: 'เรากำลังเตรียมการเรียนรู้แบบดูเรื่องราวต่อเนื่อง พูดตามบทพูด และดูจุดที่พูดต่างไปในประโยคเดียว' },
+  'reg.label': { ko: '출시 소식을 받을 이메일 (선택)', en: 'Email for launch news (optional)', zh: '接收上线消息的邮箱（选填）', ja: 'リリースのお知らせを受け取るメール（任意）', vi: 'Email nhận tin ra mắt (không bắt buộc)', th: 'อีเมลสำหรับรับข่าวการเปิดตัว (ไม่บังคับ)' },
+  'reg.btn': { ko: '사전 등록', en: 'Sign up', zh: '预先登记', ja: '事前登録', vi: 'Đăng ký trước', th: 'ลงทะเบียนล่วงหน้า' },
+  'reg.format': { ko: '이메일 형식을 확인해 주세요.', en: 'Please check the email format.', zh: '请检查邮箱格式。', ja: 'メールアドレスの形式を確認してください。', vi: 'Vui lòng kiểm tra định dạng email.', th: 'โปรดตรวจสอบรูปแบบอีเมล' },
+  'reg.store': { ko: '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.', en: 'Could not save. Please try again shortly.', zh: '保存失败，请稍后重试。', ja: '保存できませんでした。しばらくしてから再度お試しください。', vi: 'Không lưu được. Vui lòng thử lại sau.', th: 'บันทึกไม่สำเร็จ โปรดลองอีกครั้งภายหลัง' },
+  'sum.another': { ko: '다른 문장 해 보기', en: 'Try another sentence', zh: '试试其他句子', ja: 'ほかの文を試す', vi: 'Thử câu khác', th: 'ลองประโยคอื่น' },
+
+  'done.h': { ko: '등록되었습니다', en: "You're signed up", zh: '登记成功', ja: '登録しました', vi: 'Đã đăng ký', th: 'ลงทะเบียนแล้ว' },
+  'done.p': { ko: '출시 소식을 이 이메일로 알려 드리겠습니다.', en: "We'll send launch news to this email.", zh: '上线消息将发送至此邮箱。', ja: 'リリースのお知らせをこのメールにお送りします。', vi: 'Chúng tôi sẽ gửi tin ra mắt tới email này.', th: 'เราจะส่งข่าวการเปิดตัวไปยังอีเมลนี้' },
+
+  'erase.h': { ko: '등록 정보 삭제 요청', en: 'Request deletion', zh: '申请删除登记信息', ja: '登録情報の削除依頼', vi: 'Yêu cầu xóa', th: 'ขอลบข้อมูล' },
+  'erase.p': { ko: '등록한 이메일을 입력하면 그 주소로 확인 링크를 보냅니다. 링크를 누르면 등록자 명단에서 삭제됩니다.', en: "Enter the email you signed up with. We'll send a confirmation link to it; clicking the link removes it from the sign-up list.", zh: '输入登记的邮箱后，我们会向该地址发送确认链接。点击链接后即从登记名单中删除。', ja: '登録したメールアドレスを入力すると、確認リンクを送ります。リンクを押すと登録者名簿から削除されます。', vi: 'Nhập email đã đăng ký, chúng tôi sẽ gửi liên kết xác nhận tới địa chỉ đó. Nhấn vào liên kết để xóa khỏi danh sách đăng ký.', th: 'กรอกอีเมลที่ลงทะเบียนไว้ เราจะส่งลิงก์ยืนยันไปยังที่อยู่นั้น เมื่อคลิกลิงก์ อีเมลจะถูกลบออกจากรายชื่อ' },
+  'erase.hint': { ko: '익명 집계의 등록 여부는 식별이 불가능해 되돌아가지 않습니다.', en: "The anonymous 'signed up' record cannot be linked to you and is not reversed.", zh: '匿名统计中的“是否登记”无法识别到个人，因此不会撤回。', ja: '匿名集計の登録有無は個人を識別できないため、元に戻りません。', vi: 'Trạng thái “đã đăng ký” trong thống kê ẩn danh không thể liên kết với bạn nên không được hoàn tác.', th: 'สถานะ “ลงทะเบียนแล้ว” ในสถิตินิรนามเชื่อมโยงถึงตัวคุณไม่ได้ จึงไม่ถูกย้อนกลับ' },
+  'erase.label': { ko: '이메일', en: 'Email', zh: '邮箱', ja: 'メールアドレス', vi: 'Email', th: 'อีเมล' },
+  'erase.btn': { ko: '확인 링크 받기', en: 'Send confirmation link', zh: '发送确认链接', ja: '確認リンクを受け取る', vi: 'Gửi liên kết xác nhận', th: 'ส่งลิงก์ยืนยัน' },
+  'erase.done': { ko: '요청을 받았습니다. 등록된 주소라면 확인 링크가 발송됩니다. 메일함을 확인해 주세요.', en: 'Request received. If this address is registered, a confirmation link has been sent. Please check your inbox.', zh: '已收到申请。如该地址已登记，确认链接将发送至该邮箱，请查收。', ja: '依頼を受け付けました。登録済みのアドレスであれば確認リンクが送信されます。メールをご確認ください。', vi: 'Đã nhận yêu cầu. Nếu địa chỉ này đã đăng ký, liên kết xác nhận đã được gửi. Vui lòng kiểm tra hộp thư.', th: 'ได้รับคำขอแล้ว หากที่อยู่นี้ลงทะเบียนไว้ ระบบได้ส่งลิงก์ยืนยันแล้ว โปรดตรวจสอบกล่องจดหมาย' },
+  'erase.send_err': { ko: '요청을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.', en: 'Could not send the request. Please try again shortly.', zh: '申请发送失败，请稍后重试。', ja: '依頼を送信できませんでした。しばらくしてから再度お試しください。', vi: 'Không gửi được yêu cầu. Vui lòng thử lại sau.', th: 'ส่งคำขอไม่สำเร็จ โปรดลองอีกครั้งภายหลัง' },
+  'erase.processing': { ko: '처리 중…', en: 'Processing…', zh: '处理中……', ja: '処理中…', vi: 'Đang xử lý…', th: 'กำลังดำเนินการ…' },
+  'erase.invalid': { ko: '링크가 유효하지 않거나 만료되었습니다. 삭제를 다시 요청해 주세요.', en: 'This link is invalid or has expired. Please request deletion again.', zh: '链接无效或已过期，请重新申请删除。', ja: 'リンクが無効か期限切れです。もう一度削除を依頼してください。', vi: 'Liên kết không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu xóa lại.', th: 'ลิงก์ไม่ถูกต้องหรือหมดอายุ โปรดขอลบอีกครั้ง' },
+  'erase.ok': { ko: '처리되었습니다. 등록자 명단에서 삭제되었습니다.', en: 'Done. Your email has been removed from the sign-up list.', zh: '已处理，您的邮箱已从登记名单中删除。', ja: '処理しました。登録者名簿から削除されました。', vi: 'Đã xong. Email của bạn đã bị xóa khỏi danh sách đăng ký.', th: 'เรียบร้อยแล้ว อีเมลของคุณถูกลบออกจากรายชื่อแล้ว' },
+  'erase.retry': { ko: '처리하지 못했습니다. 잠시 후 링크를 다시 눌러 주세요.', en: 'Could not complete. Please open the link again shortly.', zh: '处理失败，请稍后再次点击链接。', ja: '処理できませんでした。しばらくしてからもう一度リンクを開いてください。', vi: 'Không hoàn tất được. Vui lòng mở lại liên kết sau.', th: 'ดำเนินการไม่สำเร็จ โปรดเปิดลิงก์อีกครั้งภายหลัง' },
+  'home': { ko: '처음으로', en: 'Home', zh: '返回首页', ja: 'ホームへ', vi: 'Trang chủ', th: 'หน้าแรก' },
+};
