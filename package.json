@@ -1,0 +1,14 @@
+{
+  "name": "speech-feedback-demand-check",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:discrimination": "node tools/discrimination-test.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.0"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0"
+  }
+}

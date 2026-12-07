@@ -8,3 +8,6 @@ supabase/.temp/
 Thumbs.db
 # 녹음 원본은 저장소에 넣지 않는다 (기준 발화는 public/audio/ 아래에만 둔다)
 samples/
+
+.vercel
+.env*
