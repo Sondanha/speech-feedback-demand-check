@@ -11,6 +11,13 @@ const PENDING_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
+// 처음으로(?home=1): 이 탭의 회차 상태를 비우고 첫 화면(고지)부터 다시 시작한다.
+// 재방문 표시·전송 보류 건(localStorage)은 지우지 않는다. 다시 동의하면 새 회차가 시작된다.
+if (params.get('home') === '1') {
+  sessionStorage.removeItem('sf_state');
+  params.delete('home');
+  history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
+}
 const curLang = () => document.documentElement.dataset.lang || lang;
 
 mountLangSelect($('#lang-select'));
@@ -443,6 +450,15 @@ $('#form-register').addEventListener('submit', async (e) => {
 
 // ---------- 6. 등록 완료 ----------
 $('#btn-done-again').addEventListener('click', () => { renderPick(); show('scr-pick'); });
+
+// ---------- 처음으로 (상단 로고) ----------
+// 체험 화면에서 녹음하지 않고 떠나면 다른 화면 내 버튼과 같이 미착수 이유를 1회 묻는다.
+$('#brand-home').addEventListener('click', (e) => {
+  if (S.screen !== 'scr-try') return;
+  e.preventDefault();
+  const href = e.currentTarget.href;
+  leaveTry(() => { location.href = href; });
+});
 
 // ---------- 언어 변경 시 동적 영역 다시 그리기 ----------
 window.addEventListener('langchange', () => {
