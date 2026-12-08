@@ -240,7 +240,7 @@ $('#btn-record').addEventListener('click', async () => {
   if (rec?.state === 'recording') { rec.stop(); return; }
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return unavailable('unsupported');
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   } catch (e) {
     return unavailable(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? 'denied' : e.name === 'NotReadableError' || e.name === 'AbortError' ? 'busy' : 'unsupported');
   }
