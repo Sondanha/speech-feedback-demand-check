@@ -2,6 +2,7 @@
 // 사용법: node tools/discrimination-test.mjs [--ref s1=2] [--save]
 //   samples/ 안의 {문장}_{ref1~3|ok1|ok2|errA|errB}.{wav|m4a|...} 를 읽는다.
 //   --ref s1=2  : s1의 기준 발화로 ref2를 쓴다(기본 ref1). 기준 샘플 교체 시험용.
+//   --dir 경로  : samples/ 대신 다른 폴더의 녹음을 읽는다.
 //   --save      : 고른 기준 발화로 lib/ref/{문장}.js(서버 전용 모델)와 public/audio/{문장}.wav(재생용)를 만든다.
 import { spawnSync } from 'node:child_process';
 import { readdirSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -13,13 +14,14 @@ import { buildReference, analyze, measure } from '../lib/analyze.js';
 import { HOP, SR } from '../lib/dsp.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SAMPLES = join(ROOT, 'samples');
 // 일부러 틀린 음절 위치(1부터). samples/녹음목록.txt 와 같다.
 const EXPECTED = { s1: { errA: 2, errB: 3 }, s2: { errA: 2, errB: 5 }, s3: { errA: 2, errB: 4 } };
 
 const args = process.argv.slice(2);
 const save = args.includes('--save');
 const refChoice = {};
+const dirIdx = args.indexOf('--dir');
+const SAMPLES = dirIdx >= 0 ? args[dirIdx + 1] : join(ROOT, 'samples');
 args.forEach((a, i) => { if (a === '--ref') { const [s, n] = args[i + 1].split('='); refChoice[s] = n; } });
 
 function load(file) {
