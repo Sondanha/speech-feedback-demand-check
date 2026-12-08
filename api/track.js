@@ -16,6 +16,7 @@ const UPDATABLE = {
   result_shown: BOOL,
   summary_reached: BOOL,
   skip_reason: ONE_OF('cannot_speak_now', 'later', 'browsing', 'unsure', 'no_answer'),
+  result_dispute: (v) => v === true, // ⑰ 결과 이의 여부. 참으로만 갱신한다(회차당 1회)
 };
 
 export async function POST(request) {

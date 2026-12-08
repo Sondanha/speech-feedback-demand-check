@@ -247,3 +247,4 @@ input[type=email]:focus { outline: none; border-color: var(--brand); background:
 /* 삭제 화면 */
 .plain h1 { font-size: 1.35rem; margin: 10px 2px; }
 .plain h1 .tr { font-size: .65em; margin-top: 4px; }
+.linkbtn:disabled { text-decoration: none; opacity: .8; cursor: default; }

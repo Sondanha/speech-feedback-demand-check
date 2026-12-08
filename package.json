@@ -6,7 +6,8 @@
     "test:discrimination": "node tools/discrimination-test.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.0"
+    "@supabase/supabase-js": "^2.49.0",
+    "@vercel/functions": "^3.12.2"
   },
   "devDependencies": {
     "ffmpeg-static": "^5.2.0"

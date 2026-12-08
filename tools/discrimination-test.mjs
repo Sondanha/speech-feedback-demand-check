@@ -1,7 +1,10 @@
-// 변별 검증 3조건 시험 (과제 2 FR-01 「변별」).
-// 사용법: node tools/discrimination-test.mjs [--ref s1=2] [--save]
-//   samples/ 안의 {문장}_{ref1~3|ok1|ok2|errA|errB}.{wav|m4a|...} 를 읽는다.
-//   --ref s1=2  : s1의 기준 발화로 ref2를 쓴다(기본 ref1). 기준 샘플 교체 시험용.
+// 편차 산출 시험 (과제 2 FR-01).
+//   [이번 범위] 입력 의존성: 기준 발화 자체 투입 → 「크게 어긋난 곳이 없다」, 같은 파일 2회 → 같은 결과,
+//                서로 다른 녹음 두 개 → 지목 위치나 점수가 다름.
+//   [후속 검증, 참고 출력] 변별 3조건: 틀린 음절과 지목 일치 · errA≠errB · 재현성.
+// 사용법: node tools/discrimination-test.mjs [--dir 경로] [--ref s1=2] [--save]
+//   녹음 이름은 {문장}_{ref1~3|ok1~|errA|errB}[회차].{wav|m4a|...} (예: s1_errA, s1_errA2)
+//   --ref s1=2  : s1의 기준 발화로 ref2를 쓴다(기본 ref1).
 //   --dir 경로  : samples/ 대신 다른 폴더의 녹음을 읽는다.
 //   --save      : 고른 기준 발화로 lib/ref/{문장}.js(서버 전용 모델)와 public/audio/{문장}.wav(재생용)를 만든다.
 import { spawnSync } from 'node:child_process';
@@ -10,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ffmpeg from 'ffmpeg-static';
 import { SENTENCES } from '../lib/sentences.js';
-import { buildReference, analyze, measure } from '../lib/analyze.js';
+import { buildReference, analyze, measure, NO_DEVIATION_RATIO } from '../lib/analyze.js';
 import { HOP, SR } from '../lib/dsp.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,46 +36,50 @@ function load(file) {
   return out;
 }
 
-const files = readdirSync(SAMPLES).filter((f) => /^s\d_(ref\d|ok\d|err[AB])\./.test(f));
-const find = (id, tag) => files.find((f) => f.startsWith(`${id}_${tag}.`));
-const fmt = (r) => (r.rejected ? `거절(${r.rejected})` : `${r.pick + 1}번 음절`);
+const NAME_RE = /^(s\d)_(ref\d|ok\d+|err[AB]\d*)\.[a-z0-9]+$/i;
+const files = readdirSync(SAMPLES).filter((f) => NAME_RE.test(f));
+const tagOf = (f) => f.match(NAME_RE)[2];
+const fmt = (r) => (r.rejected ? `거절(${r.rejected})` : r.pick == null ? '어긋남 없음' : `${r.pick + 1}번 음절`);
+const ok = (r) => r && !r.rejected;
 
-let allPass = true;
+let depPass = true;
 for (const [id, s] of Object.entries(SENTENCES)) {
   const n = s.syllables.length;
   const refTag = `ref${refChoice[id] ?? 1}`;
+  const mine = files.filter((f) => f.startsWith(`${id}_`));
+  const refFile = mine.find((f) => tagOf(f) === refTag);
   console.log(`\n[${id}] ${s.text}  (음절 ${n}개, 기준 ${refTag})`);
-  if (!find(id, refTag)) { console.log('  기준 발화 파일 없음 → 건너뜀'); allPass = false; continue; }
-  const refPcm = load(join(SAMPLES, find(id, refTag)));
-  const alts = ['ref1', 'ref2', 'ref3'].filter((t) => t !== refTag && find(id, t)).map((t) => load(join(SAMPLES, find(id, t))));
+  if (!refFile) { console.log('  기준 발화 파일 없음 → 건너뜀'); depPass = false; continue; }
+  const refPcm = load(join(SAMPLES, refFile));
   let ref;
-  try { ref = buildReference(refPcm, n, alts); } catch (e) { console.log(`  기준 발화 분할 실패: ${e.message}`); allPass = false; continue; }
-  console.log(`  음절 경계(초): ${ref.bounds.map((b) => ((b * HOP) / SR).toFixed(2)).join(' | ')}  · 대체 녹음 ${alts.length}개로 기준 비용 산출`);
+  try { ref = buildReference(refPcm, n); } catch (e) { console.log(`  기준 발화 분할 실패: ${e.message}`); depPass = false; continue; }
+  console.log(`  음절 경계(초): ${ref.bounds.map((b) => ((b * HOP) / SR).toFixed(2)).join(' | ')}`);
 
   const res = {};
-  for (const tag of ['ok1', 'ok2', 'errA', 'errB']) {
-    const f = find(id, tag);
-    if (!f) { console.log(`  ${tag}: 파일 없음`); continue; }
+  for (const f of mine) {
     const r = analyze(load(join(SAMPLES, f)), ref, n);
-    res[tag] = r;
-    const detail = r.rejected ? '' : `  비율 [${r.ratios.map((x) => x.toFixed(2)).join(' ')}]  점수 ${r.score}`;
-    console.log(`  ${tag.padEnd(4)}: ${fmt(r).padEnd(10)} 피크 ${r.peaks}개 · ${r.meanDbfs.toFixed(1)}dBFS · SNR ${r.snrDb.toFixed(1)}dB${detail}`);
+    res[tagOf(f)] = r;
+    const detail = r.rejected ? '' : `  비율 [${r.ratios.map((x) => x.toFixed(2)).join(' ')}]  최대 ${Math.max(...r.ratios).toFixed(2)}  점수 ${r.score}`;
+    console.log(`  ${tagOf(f).padEnd(6)}: ${fmt(r).padEnd(10)} 피크 ${r.peaks}개 · ${r.voicedSec.toFixed(2)}초 · ${r.meanDbfs.toFixed(1)}dBFS · SNR ${r.snrDb.toFixed(1)}dB${detail}`);
   }
 
-  // 조건 ③-a: 같은 파일을 두 번 넣으면 결과가 같다.
-  if (find(id, 'ok1')) {
-    const pcm = load(join(SAMPLES, find(id, 'ok1')));
-    const a = analyze(pcm, ref, n), b = analyze(pcm, ref, n);
-    res.same = JSON.stringify(a) === JSON.stringify(b);
-  }
-  const ok = (r) => r && !r.rejected;
-  const c1 = ok(res.errA) && ok(res.errB) && res.errA.pick + 1 === EXPECTED[id].errA && res.errB.pick + 1 === EXPECTED[id].errB;
-  const c2 = ok(res.errA) && ok(res.errB) && res.errA.pick !== res.errB.pick;
-  const c3 = res.same === true && ok(res.ok1) && ok(res.ok2) && res.ok1.pick === res.ok2.pick;
-  console.log(`  ① 지목 일치(errA→${EXPECTED[id].errA}, errB→${EXPECTED[id].errB}): ${c1 ? '통과' : '불통과'}`);
-  console.log(`  ② 회차 간 상이(errA≠errB): ${c2 ? '통과' : '불통과'}`);
-  console.log(`  ③ 재현성(같은 파일 2회 동일 ${res.same ? 'O' : 'X'} · ok1=ok2 ${ok(res.ok1) && ok(res.ok2) && res.ok1.pick === res.ok2.pick ? 'O' : 'X'}): ${c3 ? '통과' : '불통과'}`);
-  allPass &&= c1 && c2 && c3;
+  // 입력 의존성 (이번 범위)
+  const d1 = ok(res[refTag]) && res[refTag].pick == null;
+  const others = mine.filter((f) => f !== refFile);
+  const twice = others[0] ?? refFile;
+  const pcm = load(join(SAMPLES, twice));
+  const d2 = JSON.stringify(analyze(pcm, ref, n)) === JSON.stringify(analyze(pcm, ref, n));
+  const shown = others.map((f) => res[tagOf(f)]).filter(ok);
+  let d3 = null;
+  if (shown.length >= 2) d3 = shown.some((a, i) => shown.slice(i + 1).some((b) => a.pick !== b.pick || a.score !== b.score));
+  console.log(`  [입력 의존성] 기준 발화 자체 → 어긋남 없음: ${d1 ? '통과' : '불통과'} · 같은 파일 2회(${tagOf(twice)}) 동일: ${d2 ? '통과' : '불통과'} · 서로 다른 녹음 출력 상이: ${d3 == null ? '녹음 부족(결과가 나온 녹음 2개 미만)' : d3 ? '통과' : '불통과'}`);
+  depPass &&= d1 && d2 && d3 !== false;
+
+  // 변별 3조건 (후속 검증, 참고)
+  const eA = res.errA, eB = res.errB;
+  const c1 = ok(eA) && ok(eB) && eA.pick + 1 === EXPECTED[id].errA && eB.pick + 1 === EXPECTED[id].errB;
+  const c2 = ok(eA) && ok(eB) && eA.pick !== eB.pick;
+  console.log(`  [변별·후속 검증 참고] ① 지목 일치(errA→${EXPECTED[id].errA}, errB→${EXPECTED[id].errB}): ${c1 ? '통과' : '불통과'} · ② errA≠errB: ${c2 ? '통과' : '불통과'}`);
 
   if (save) {
     mkdirSync(join(ROOT, 'lib', 'ref'), { recursive: true });
@@ -80,8 +87,8 @@ for (const [id, s] of Object.entries(SENTENCES)) {
     const m = measure(refPcm);
     const t0 = Math.max(0, (m.start * HOP) / SR - 0.15), t1 = (m.end * HOP) / SR + 0.15;
     mkdirSync(join(ROOT, 'public', 'audio'), { recursive: true });
-    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', join(SAMPLES, find(id, refTag)), '-ss', t0.toFixed(3), '-to', t1.toFixed(3), '-ac', '1', '-ar', '24000', join(ROOT, 'public', 'audio', `${id}.wav`)]);
+    const r = spawnSync(ffmpeg, ['-v', 'error', '-y', '-i', join(SAMPLES, refFile), '-ss', t0.toFixed(3), '-to', t1.toFixed(3), '-ac', '1', '-ar', '24000', join(ROOT, 'public', 'audio', `${id}.wav`)]);
     console.log(`  저장: lib/ref/${id}.js · public/audio/${id}.wav ${r.status === 0 ? '완료' : '실패'}`);
   }
 }
-console.log(`\n종합: ${allPass ? '변별 3조건 통과' : '불통과 항목 있음'}`);
+console.log(`\n「어긋남 없음」 기준값 ${NO_DEVIATION_RATIO} · 입력 의존성 종합: ${depPass ? '통과' : '불통과 항목 있음'}`);

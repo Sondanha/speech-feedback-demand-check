@@ -25,7 +25,9 @@ export async function POST(request) {
   const i16 = new Int16Array(buf, 0, Math.floor(buf.byteLength / 2));
   const pcm = Float32Array.from(i16, (v) => v / 32768);
 
-  const r = analyze(pcm, ref, s.syllables.length);
+  let r;
+  try { r = analyze(pcm, ref, s.syllables.length); } catch { return json({ ok: false, reason: 'analyze_failed' }, 500); }
   if (r.rejected) return json({ ok: true, rejected: r.rejected });
+  // pick이 null이면 「크게 어긋난 곳이 없다」(지목 조건). 점수 조건은 score만 쓴다.
   return json({ ok: true, rejected: null, pick: r.pick, score: r.score });
 }

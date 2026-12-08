@@ -1,7 +1,7 @@
 {
   "regions": ["icn1"],
   "functions": {
-    "api/analyze.js": { "maxDuration": 10, "includeFiles": "lib/ref/**" }
+    "api/analyze.js": { "maxDuration": 8, "includeFiles": "lib/ref/**" }
   },
   "headers": [
     { "source": "/(.*)", "headers": [

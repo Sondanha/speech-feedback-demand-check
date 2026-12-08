@@ -30,7 +30,8 @@ let key = 'erase.invalid';
 if (access_token && t) {
   try {
     const r = await fetch('/api/erase-confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ access_token, t }) });
-    key = r.ok ? 'erase.ok' : 'erase.invalid';
+    // 200만 삭제 완료. 지운 항목이 없거나(409) 링크가 무효(401·400)면 다시 요청하라고 안내하고, 서버 오류(5xx)는 재시도 안내.
+    key = r.ok ? 'erase.ok' : r.status >= 500 ? 'erase.retry' : 'erase.invalid';
   } catch { key = 'erase.retry'; }
 }
 msg.dataset.i18n = key; msg.innerHTML = bi(key);

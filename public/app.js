@@ -2,7 +2,7 @@
 // 기기 보존: 세션 상태는 sessionStorage, 세션을 넘는 것은 재방문 표시·전송 보류 건·유실 건수 셋(localStorage).
 // 편차 지표와 결과 문구는 기기에만 두고 전송하지 않는다(NFR-01). 화면 언어는 주소 변수로만 유지한다.
 import { SENTENCES } from './sentences.js';
-import { bi, lang, mountLangSelect, CONTACT } from './i18n.js';
+import { bi, t, lang, mountLangSelect, CONTACT } from './i18n.js';
 
 const PROCESS_LIMIT_MS = 10_000;
 const RECORD_LIMIT_MS = 15_000;
@@ -28,28 +28,37 @@ if (params.get('op') === '0') localStorage.removeItem('sf_operator');
 
 // ---------- 집계 전송 (보류·재전송) ----------
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+// 대기열은 저장소가 단일 출처다. 전송 중에 track()이 새 건을 덧붙일 수 있으므로
+// 지역 사본으로 덮어쓰지 않고, 매 전송 뒤 저장소를 다시 읽어 보낸 건만 뺀다.
 let flushing = false;
+const sameItem = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 async function flush() {
   if (flushing) return;
   flushing = true;
-  let q = ls.get('sf_pending', []);
-  const fresh = q.filter((x) => Date.now() - x.at < PENDING_MAX_AGE_MS);
-  if (fresh.length < q.length) ls.set('sf_lost', ls.get('sf_lost', 0) + (q.length - fresh.length));
-  q = fresh;
-  while (q.length) {
-    try {
-      const r = await post('/api/track', q[0].body);
-      if (!r.ok && r.status >= 500) break;
-    } catch { break; }
-    q.shift();
-    ls.set('sf_pending', q);
-  }
-  ls.set('sf_pending', q);
-  flushing = false;
+  try {
+    const q = ls.get('sf_pending', []);
+    const fresh = q.filter((x) => Date.now() - x.at < PENDING_MAX_AGE_MS);
+    if (fresh.length < q.length) {
+      ls.set('sf_lost', ls.get('sf_lost', 0) + (q.length - fresh.length));
+      ls.set('sf_pending', fresh);
+    }
+    for (;;) {
+      const head = ls.get('sf_pending', [])[0];
+      if (!head) break;
+      try {
+        const r = await post('/api/track', head.body);
+        if (!r.ok && r.status >= 500) break;
+      } catch { break; }
+      const cur = ls.get('sf_pending', []);
+      const i = cur.findIndex((x) => sameItem(x, head));
+      if (i >= 0) cur.splice(i, 1);
+      ls.set('sf_pending', cur);
+    }
+  } finally { flushing = false; }
 }
 function track(body) {
   const q = ls.get('sf_pending', []);
-  q.push({ at: Date.now(), body });
+  q.push({ id: crypto.randomUUID(), at: Date.now(), body });
   ls.set('sf_pending', q);
   flush();
 }
@@ -86,7 +95,7 @@ $('#btn-consent').addEventListener('click', () => {
   S.source = ls.get('sf_operator', false) ? '_operator' : fixed ? '_fixed' : src;
   const revisit = ls.get('sf_visited', false) === true;
   ls.set('sf_visited', true);
-  S.attempt = null; S.listen = null; S.attempts = 0; S.results = []; S.skipAsked = false;
+  S.attempt = null; S.listen = null; S.attempts = 0; S.results = []; S.skipAsked = false; S.disputed = false; S.q1order = null;
   save();
   track({ op: 'create', token: S.token, source: S.source, condition: S.condition, revisit });
   $('#consent-bar').classList.add('hidden');
@@ -94,11 +103,23 @@ $('#btn-consent').addEventListener('click', () => {
   $('#age-step').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 $$('[data-age]').forEach((b) => b.addEventListener('click', () => {
-  if (b.dataset.age === 'ok') { update({ age_ok: true }); show('scr-screen'); }
+  if (b.dataset.age === 'ok') { update({ age_ok: true }); arrangeQ1(); show('scr-screen'); }
   else { S.attempt = 'na_age'; save(); update({ age_ok: false, attempt_status: 'na_age' }); show('scr-age-stop'); }
 }));
 
 // ---------- 2. 선별 문항 ----------
+// 계기 선택지(문항 ①)의 순서는 회차마다 무작위로 섞는다. 「기타」는 맨 끝에 둔다. 새로고침해도 같은 회차면 순서를 유지한다.
+function arrangeQ1() {
+  const group = $('#scr-screen [data-q="screen_1"]');
+  const btns = [...group.querySelectorAll('button')];
+  const pool = btns.filter((b) => b.dataset.v !== 'other').map((b) => b.dataset.v);
+  if (!S.q1order || S.q1order.length !== pool.length) {
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    S.q1order = pool; save();
+  }
+  const by = Object.fromEntries(btns.map((b) => [b.dataset.v, b]));
+  group.replaceChildren(...S.q1order.map((v) => by[v]), by.other);
+}
 const answers = {};
 $$('#scr-screen .choices').forEach((group) => {
   group.addEventListener('click', (e) => {
@@ -174,6 +195,8 @@ function resetTryView() {
   $('#result').classList.add('hidden');
   $('#trial-note').classList.add('hidden');
   $('#after-result').classList.add('hidden');
+  $('#dispute-wrap').classList.add('hidden');
+  $('#copy-wrap').classList.add('hidden');
   $('#recorder').classList.remove('hidden');
   $('#btn-skip-record').parentElement.classList.remove('hidden');
   setMic('idle');
@@ -251,7 +274,26 @@ function stopMeter() { cancelAnimationFrame(raf); meterCtx?.close().catch(() => 
 function unavailable(reason) {
   setAttempt(`unavailable:${reason}`);
   status(`try.${reason}`, true);
+  // 인앱 브라우저처럼 녹음이 막힌 환경: 다른 브라우저로 열 수 있게 주소 복사 버튼을 보인다.
+  $('#copy-wrap').classList.toggle('hidden', reason !== 'unsupported');
 }
+$('#btn-copy-url').addEventListener('click', async () => {
+  const u = new URL(location.href);
+  u.searchParams.delete('op'); u.searchParams.delete('c');
+  const text = u.href;
+  let done = false;
+  try { await navigator.clipboard.writeText(text); done = true; } catch { /* 아래 대체 경로 */ }
+  if (!done) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.append(ta); ta.select();
+    try { done = document.execCommand('copy'); } catch { done = false; }
+    ta.remove();
+  }
+  // 다른 브라우저로 여는 안내는 그대로 두고 버튼 문구만 바꾼다.
+  if (done) { const b = $('#btn-copy-url'); b.innerHTML = bi('try.copied'); setTimeout(() => { b.innerHTML = bi('try.copy_url'); }, 2500); }
+  else window.prompt(t('try.copy_url').ko, text);
+});
 
 async function onRecorded() {
   clearTimeout(recTimer); clearInterval(tickTimer); stopMeter();
@@ -260,21 +302,22 @@ async function onRecorded() {
   status('');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PROCESS_LIMIT_MS);
+  // 결과를 만들지 못한 경우(10초 초과·서버 오류·기준 발화 부재·음성 해석 실패·응답 형식 오류)는 모두 `처리 중단`으로 기록한다.
   try {
     const pcm = await toPcm16k(new Blob(chunks, { type: rec.mimeType }));
     chunks = null;
     const r = await fetch(`/api/analyze?s=${S.sentence}`, { method: 'POST', body: pcm, signal: ctrl.signal, headers: { 'content-type': 'application/octet-stream' } });
-    const j = await r.json();
+    const j = await r.json().catch(() => ({ ok: false }));
     clearTimeout(timer);
     setMic('idle');
-    if (!j.ok) status(j.reason === 'ref_missing' ? 'try.ref_missing' : 'try.error', true);
+    if (!r.ok || !j.ok) { setAttempt('aborted'); status('try.error', true); }
     else if (j.rejected) { setAttempt('rejected'); status(`rej.${j.rejected}`, true); }
     else showResult(j);
   } catch (e) {
     clearTimeout(timer);
     setMic('idle');
-    if (e.name === 'AbortError') { setAttempt('aborted'); status('try.aborted', true); }
-    else status('try.error', true);
+    setAttempt('aborted');
+    status(e.name === 'AbortError' ? 'try.aborted' : 'try.error', true);
   }
 }
 
@@ -305,6 +348,7 @@ function showResult(r) {
   $('#result').classList.remove('hidden');
   $('#trial-note').classList.remove('hidden');
   $('#after-result').classList.remove('hidden');
+  showDispute();
   $('#result').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 function renderResult() {
@@ -312,10 +356,10 @@ function renderResult() {
   const s = SENTENCES[S.sentence];
   const box = $('#result');
   if (S.condition === 'point') {
-    const k = S.last.pick;
+    const k = S.last.pick; // null = 크게 어긋난 곳이 없다
     renderSentence(k);
     box.innerHTML = `<div class="chips">${s.syllables.map((syl, i) => `<span class="chip${i === k ? ' hit' : ''}"><span class="pos">${i + 1}</span><b>${syl}</b><small>${s.roman[i]}</small></span>`).join('')}</div>
-      <p class="lead">${bi('res.point', { n: k + 1, s: s.syllables[k], r: s.roman[k] })}</p>`;
+      <p class="lead">${k == null ? bi('res.none') : bi('res.point', { n: k + 1, s: s.syllables[k], r: s.roman[k] })}</p>`;
   } else {
     renderSentence();
     const v = S.last.score, C = 2 * Math.PI * 62;
@@ -326,6 +370,20 @@ function renderResult() {
       <div class="lbl">${bi('res.score')}</div></div>`;
   }
 }
+
+// 결과 이의: 두 조건 모두 같은 자리에 둔다. 회차(집계 토큰)당 1회만 반영한다.
+function showDispute() {
+  $('#dispute-wrap').classList.remove('hidden');
+  const b = $('#btn-dispute');
+  b.disabled = !!S.disputed;
+  b.innerHTML = bi(S.disputed ? 'res.dispute_done' : 'res.dispute');
+}
+$('#btn-dispute').addEventListener('click', () => {
+  if (S.disputed) return;
+  S.disputed = true; save();
+  update({ result_dispute: true });
+  showDispute();
+});
 
 $('#btn-again').addEventListener('click', () => { S.last = null; save(); renderSentence(); resetTryView(); });
 
@@ -353,7 +411,7 @@ function renderSummary() {
   if (!S.results?.length) { body.innerHTML = `<p class="muted">${bi('sum.none')}</p>`; return; }
   body.innerHTML = S.results.map((r) => {
     const s = SENTENCES[r.sentence];
-    const v = S.condition === 'point' ? `${r.pick + 1} · ${s.syllables[r.pick]} (${s.roman[r.pick]})` : `${r.score} / 100`;
+    const v = S.condition !== 'point' ? `${r.score} / 100` : r.pick == null ? bi('res.none_short') : `${r.pick + 1} · ${s.syllables[r.pick]} (${s.roman[r.pick]})`;
     return `<div class="row"><span>${s.text}</span><span class="v">${v}</span></div>`;
   }).join('');
 }
@@ -390,7 +448,7 @@ $('#btn-done-again').addEventListener('click', () => { renderPick(); show('scr-p
 window.addEventListener('langchange', () => {
   if (S.screen === 'scr-pick') renderPick();
   if (S.screen === 'scr-try' && S.sentence) {
-    if ($('#result').classList.contains('hidden')) renderSentence(); else renderResult();
+    if ($('#result').classList.contains('hidden')) renderSentence(); else { renderResult(); showDispute(); }
     const recState = $('#btn-record').classList.contains('rec') ? 'rec' : $('#btn-record').classList.contains('busy') ? 'busy' : 'idle';
     $('#rec-label').innerHTML = bi(recState === 'rec' ? 'try.stop' : recState === 'busy' ? 'try.processing' : 'try.tap');
   }
