@@ -1,6 +1,7 @@
 // 보관 상한 일괄 삭제(과제 1 4번 「기록 활용(이메일)」, 과제 2 NFR-01 「보관 상한」).
 // 등록자 명단 전체와 Supabase 인증 계정 전체를 지우고 실행 일시·삭제 건수를 출력하며 tools/purge-log.txt에 덧붙인다.
 // 이메일은 출력·기록하지 않는다. 진행자가 2027-03-07(또는 출시 안내 발송 후 30일 중 먼저 오는 날)에 직접 실행한다.
+// 같은 날 삭제 확인 메일을 보낸 계정의 보낸편지함도 진행자가 직접 비운다(고지 ⑤). 이 스크립트는 메일함을 건드리지 않는다.
 // 사용법: node tools/purge-registrants.mjs          → 지울 건수만 보인다(삭제하지 않음)
 //         node tools/purge-registrants.mjs --yes    → 실제로 삭제한다
 //         --label 시험  → 기록 줄 끝에 표시를 붙인다(시험 실행 구분용)
@@ -53,4 +54,5 @@ const leftAuth = (await allAuthUsers()).length;
 const line = `${at}\t명단 삭제 ${delReg}건\t인증 계정 삭제 ${delAuth}건(실패 ${failAuth})\t남은 명단 ${leftReg}건\t남은 인증 계정 ${leftAuth}건${label}`;
 console.log(line);
 appendFileSync(join(ROOT, 'tools', 'purge-log.txt'), `${line}\n`);
+console.log('남은 수동 단계: 발송 계정의 보낸편지함에서 삭제 확인 메일을 모두 지운다(고지 ⑤).');
 if (leftReg || leftAuth) { console.error('남은 항목이 있다. 다시 실행하거나 대시보드에서 확인한다.'); process.exit(1); }
