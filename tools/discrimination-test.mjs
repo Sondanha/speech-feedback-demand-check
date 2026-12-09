@@ -69,11 +69,19 @@ for (const [id, s] of Object.entries(SENTENCES)) {
   const twice = others[0] ?? refFile;
   const pcm = load(join(SAMPLES, twice));
   const d2 = JSON.stringify(analyze(pcm, ref, n)) === JSON.stringify(analyze(pcm, ref, n));
+  // 서로 다른 녹음의 출력 상이: 두 조건을 따로 본다(재검증 C-3). 점수는 연속값이라 녹음이 다르면 거의 늘 달라지므로,
+  // 지목 조건은 점수가 아니라 지목 위치(「어긋남 없음」 포함) 자체가 둘 이상으로 나뉘어야 통과다. 상수 지목은 여기서 걸린다.
   const shown = others.map((f) => res[tagOf(f)]).filter(ok);
-  let d3 = null;
-  if (shown.length >= 2) d3 = shown.some((a, i) => shown.slice(i + 1).some((b) => a.pick !== b.pick || a.score !== b.score));
-  console.log(`  [입력 의존성] 기준 발화 자체 → 어긋남 없음: ${d1 ? '통과' : '불통과'} · 같은 파일 2회(${tagOf(twice)}) 동일: ${d2 ? '통과' : '불통과'} · 서로 다른 녹음 출력 상이: ${d3 == null ? '녹음 부족(결과가 나온 녹음 2개 미만)' : d3 ? '통과' : '불통과'}`);
-  depPass &&= d1 && d2 && d3 !== false;
+  const label = (x) => (x == null ? '없음' : x + 1);
+  let d3p = null, d3s = null;
+  if (shown.length >= 2) {
+    d3p = new Set(shown.map((r) => r.pick)).size >= 2;
+    d3s = new Set(shown.map((r) => r.score)).size >= 2;
+  }
+  const v = (x) => (x == null ? '녹음 부족(결과가 나온 녹음 2개 미만)' : x ? '통과' : '불통과');
+  console.log(`  [입력 의존성] 기준 발화 자체 → 어긋남 없음: ${d1 ? '통과' : '불통과'} · 같은 파일 2회(${tagOf(twice)}) 동일: ${d2 ? '통과' : '불통과'}`);
+  console.log(`                지목 위치 상이(${shown.map((r) => label(r.pick)).join(',')}): ${v(d3p)} · 점수 상이(${shown.map((r) => r.score).join(',')}): ${v(d3s)}`);
+  depPass &&= d1 && d2 && d3p !== false && d3s !== false;
 
   // 변별 3조건 (후속 검증, 참고)
   const eA = res.errA, eB = res.errB;

@@ -102,7 +102,7 @@ $('#btn-consent').addEventListener('click', () => {
   S.source = ls.get('sf_operator', false) ? '_operator' : fixed ? '_fixed' : src;
   const revisit = ls.get('sf_visited', false) === true;
   ls.set('sf_visited', true);
-  S.attempt = null; S.listen = null; S.attempts = 0; S.results = []; S.skipAsked = false; S.disputed = false; S.q1order = null;
+  S.attempt = null; S.listen = null; S.attempts = 0; S.rejects = 0; S.aborts = 0; S.results = []; S.skipAsked = false; S.disputed = false; S.q1order = null;
   save();
   track({ op: 'create', token: S.token, source: S.source, condition: S.condition, revisit });
   $('#consent-bar').classList.add('hidden');
@@ -317,15 +317,25 @@ async function onRecorded() {
     const j = await r.json().catch(() => ({ ok: false }));
     clearTimeout(timer);
     setMic('idle');
-    if (!r.ok || !j.ok) { setAttempt('aborted'); status('try.error', true); }
-    else if (j.rejected) { setAttempt('rejected'); status(`rej.${j.rejected}`, true); }
+    if (!r.ok || !j.ok) { countAbort(); status('try.error', true); }
+    else if (j.rejected) { countReject(); status(`rej.${j.rejected}`, true); }
     else showResult(j);
   } catch (e) {
     clearTimeout(timer);
     setMic('idle');
-    setAttempt('aborted');
+    countAbort();
     status(e.name === 'AbortError' ? 'try.aborted' : 'try.error', true);
   }
+}
+
+// ⑲·⑳ 회차 안의 거절·처리 중단 횟수. 착수 여부(⑨)는 결과를 받은 뒤 내리지 않으므로 횟수는 따로 누적한다.
+function countReject() { S.rejects = (S.rejects || 0) + 1; save(); update({ reject_count: Math.min(S.rejects, 999) }); setAttempt('rejected'); }
+function countAbort() { S.aborts = (S.aborts || 0) + 1; save(); update({ abort_count: Math.min(S.aborts, 999) }); setAttempt('aborted'); }
+// ⑱ 결과 출력 종류: 표시한 형태의 범주값만 보낸다(편차 지표·점수 값은 보내지 않는다).
+function outputKind(r) {
+  if (S.condition === 'point') return r.pick == null ? 'none' : `point:${r.pick + 1}`;
+  const b = Math.min(4, Math.floor(r.score / 20));
+  return `score:${['0-19', '20-39', '40-59', '60-79', '80-100'][b]}`;
 }
 
 async function toPcm16k(blob) {
@@ -348,7 +358,7 @@ function showResult(r) {
   S.results.push({ sentence: S.sentence, pick: r.pick, score: r.score });
   save();
   setAttempt('started');
-  update({ attempts: S.attempts, result_shown: true });
+  update({ attempts: S.attempts, result_shown: true, output_kind: outputKind(r) });
   renderResult();
   $('#recorder').classList.add('hidden');
   $('#btn-skip-record').parentElement.classList.add('hidden');
@@ -441,7 +451,7 @@ $('#form-register').addEventListener('submit', async (e) => {
     const r = await post('/api/register', { email, token: S.token });
     const j = await r.json().catch(() => ({}));
     if (r.ok && j.ok) { $('#email').value = ''; show('scr-done'); return; }
-    err.innerHTML = bi(j.reason === 'format' ? 'reg.format' : 'reg.store');
+    err.innerHTML = bi(j.reason === 'format' ? 'reg.format' : j.reason === 'closed' ? 'reg.closed' : 'reg.store');
   } catch {
     err.innerHTML = bi('reg.store');
   } finally { btn.disabled = false; }
